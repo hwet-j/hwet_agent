@@ -41,7 +41,9 @@ jobs:
             export GH_TOKEN="$READ_TOKEN"
             rels=$(gh api "repos/hwet-j/$repo/releases?per_page=40" 2>/dev/null || echo "[]")
             # main 브랜치에서 만든 릴리스를 우선, 없으면 가장 최근 APK 릴리스
-            pick() { echo "$rels" | jq -r "[.[] | select(.assets | any(.name|test(\"\\\\.apk\$\"))) $1] | sort_by(.published_at) | last // empty | [.tag_name, .published_at, .target_commitish] | @tsv"; }
+            # 이 워크플로가 만든 apps-latest 릴리스는 모든 앱의 APK 를 담고 있으므로 후보에서 반드시 뺀다
+            # (안 빼면 hwet_agent 저장소에서 apps-latest 가 뽑혀 비서 자리에 다른 앱 APK 가 들어간다)
+            pick() { echo "$rels" | jq -r "[.[] | select(.tag_name != \"apps-latest\") | select(.assets | any(.name|test(\"\\\\.apk\$\"))) $1] | sort_by(.published_at) | last // empty | [.tag_name, .published_at, .target_commitish] | @tsv"; }
             row=$(pick '| select(.target_commitish=="main")')
             [ -z "$row" ] && row=$(pick '')
             if [ -z "$row" ]; then
@@ -62,6 +64,9 @@ jobs:
             fi
           done
           ls -la out
+          # 서로 다른 앱의 APK 가 같은 파일일 수는 없다 (잘못 고른 경우 막는다)
+          dup=$(cd out && sha256sum *.apk | awk '{print $1}' | sort | uniq -d)
+          if [ -n "$dup" ]; then echo "::error::서로 다른 앱인데 같은 APK 가 들어갔어요"; (cd out && sha256sum *.apk); exit 1; fi
       - name: Publish release
         run: |
           set -eu
