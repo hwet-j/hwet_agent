@@ -260,3 +260,35 @@ export function buildCalendarAddLink(i: Record<string, unknown>, now: number = D
   if (notes) cmd.notes = notes.slice(0, 1000);
   return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
 }
+
+const EVENT_ID = /^[\w-]{1,64}$/;
+
+function changeFields(i: Record<string, unknown>, cmd: Record<string, unknown>) {
+  const allDay = i.allDay === true ? true : i.allDay === false ? false : undefined;
+  if (opt(i.title) !== undefined) cmd.title = opt(i.title)!.slice(0, 200);
+  if (allDay !== undefined) cmd.allDay = allDay;
+  if (i.start != null && opt(i.start)) cmd.start = localStamp(i.start, allDay === true || DATE_ONLY.test(String(i.start)), 'start');
+  if (i.end != null && opt(i.end)) cmd.end = localStamp(i.end, allDay === true || DATE_ONLY.test(String(i.end)), 'end');
+  // 빈 문자열은 "지우기"
+  if (typeof i.location === 'string') cmd.location = i.location.trim().slice(0, 200);
+  if (typeof i.notes === 'string') cmd.notes = i.notes.trim().slice(0, 1000);
+}
+
+/** 캘린더 앱의 일정 하나를 바로 수정하라는 명령 (event_id 는 calendar_app_events 결과의 id) */
+export function buildCalendarUpdateLink(i: Record<string, unknown>, now: number = Date.now(), rnd: () => number = Math.random): { id: string; url: string } {
+  const eventId = opt(i.event_id);
+  if (!eventId || !EVENT_ID.test(eventId)) throw new Error('event_id 가 필요해요 (calendar_app_events 결과의 id 를 그대로)');
+  const id = cmdId(now, rnd);
+  const cmd: Record<string, unknown> = { v: 1, id, ts: now, op: 'update', eventId };
+  changeFields(i, cmd);
+  if (Object.keys(cmd).length <= 5) throw new Error('바꿀 항목(title, start, end, allDay, location, notes)이 없어요');
+  return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
+}
+
+/** 캘린더 앱의 일정 하나를 바로 삭제하라는 명령 */
+export function buildCalendarDeleteLink(i: Record<string, unknown>, now: number = Date.now(), rnd: () => number = Math.random): { id: string; url: string } {
+  const eventId = opt(i.event_id);
+  if (!eventId || !EVENT_ID.test(eventId)) throw new Error('event_id 가 필요해요 (calendar_app_events 결과의 id 를 그대로)');
+  const id = cmdId(now, rnd);
+  return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify({ v: 1, id, ts: now, op: 'delete', eventId }))}` };
+}

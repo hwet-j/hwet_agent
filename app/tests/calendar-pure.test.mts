@@ -127,3 +127,22 @@ test('일정 바로 등록 링크: 현지 시각으로 정규화, 종일·검증
   assert.throws(() => buildCalendarAddLink({ title: 'x', start: '2026-12-01' }), /시각/);
   assert.throws(() => buildCalendarAddLink({ title: 'x', start: '내일' }), /올바른/);
 });
+
+import { buildCalendarDeleteLink, buildCalendarUpdateLink } from '../src/integrations/calendar/pure.ts';
+
+test('수정·삭제 링크: 일정 id 필수, 바뀐 항목만, 비우기', () => {
+  const dec = (u: string) => JSON.parse(decodeURIComponent(u.split('cmd=')[1]));
+  const u = dec(buildCalendarUpdateLink({ event_id: 'ev_1', title: '새 제목', start: '2026-12-02T10:00:20', location: '' }).url);
+  assert.equal(u.op, 'update');
+  assert.equal(u.eventId, 'ev_1');
+  assert.equal(u.title, '새 제목');
+  assert.equal(u.start, '2026-12-02T10:00');
+  assert.equal(u.location, '');
+  assert.equal('notes' in u, false);
+  assert.throws(() => buildCalendarUpdateLink({ title: 'x' }), /event_id/);
+  assert.throws(() => buildCalendarUpdateLink({ event_id: 'ev_1' }), /바꿀 항목/);
+  assert.throws(() => buildCalendarUpdateLink({ event_id: '../x', title: 'a' }), /event_id/);
+  const d = dec(buildCalendarDeleteLink({ event_id: 'ev_9' }).url);
+  assert.deepEqual({ op: d.op, eventId: d.eventId }, { op: 'delete', eventId: 'ev_9' });
+  assert.throws(() => buildCalendarDeleteLink({}), /event_id/);
+});
