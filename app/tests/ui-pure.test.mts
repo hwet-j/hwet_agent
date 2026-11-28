@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { parseBlocks, parseInline } from '../src/components/richTextPure.ts';
-import { ago, statusFromError } from '../src/integrations/statusPure.ts';
+import { ago, compareVersion, statusFromError, withVersion } from '../src/integrations/statusPure.ts';
 
 test('인라인: 굵게·코드·일반', () => {
   assert.deepEqual(parseInline('a **b** `c` d'), [{ text: 'a ' }, { text: 'b', bold: true }, { text: ' ' }, { text: 'c', code: true }, { text: ' d' }]);
@@ -43,4 +43,16 @@ test('경과 시간 표기', () => {
   assert.equal(ago(now - 3 * 3600_000, now), '3시간 전');
   assert.equal(ago(now - 30 * 3600_000, now), '어제');
   assert.equal(ago(now - 5 * 86_400_000, now), '5일 전');
+});
+
+test('버전 비교와 구버전·미설치 판정', () => {
+  assert.ok(compareVersion('1.9.0', '1.8.0') > 0);
+  assert.equal(compareVersion('1.8', '1.8.0'), 0);
+  assert.ok(compareVersion('1.10.0', '1.9.0') > 0);
+  assert.ok(compareVersion('1.7.9', '1.8.0') < 0);
+  assert.equal(withVersion({ state: 'ready' }, '1.9.0', '1.8.0').outdated, undefined);
+  assert.equal(withVersion({ state: 'ready' }, '1.7.0', '1.8.0').outdated, true);
+  assert.equal(withVersion({ state: 'ready' }, '1.7.0', '1.8.0').version, '1.7.0');
+  assert.equal(withVersion({ state: 'unknown' }, null, '1.8.0').state, 'missing');
+  assert.equal(withVersion({ state: 'ready' }, '2.0.0').outdated, undefined);
 });

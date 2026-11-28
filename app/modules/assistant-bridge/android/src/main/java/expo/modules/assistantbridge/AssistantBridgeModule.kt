@@ -12,6 +12,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class AssistantBridgeModule : Module() {
   private val allowed = setOf("com.rentmanager.app.assistant", "com.hwetj.calendar.assistant", "com.hwetj.flowledger.assistant", "com.hwetj.routinelog.assistant")
 
+  private val allowedPackages = setOf("com.rentmanager.app", "com.hwetj.calendar", "com.hwetj.flowledger", "com.hwetj.routinelog")
+
   override fun definition() = ModuleDefinition {
     Name("AssistantBridge")
 
@@ -34,6 +36,18 @@ class AssistantBridgeModule : Module() {
       } catch (e: Exception) {
         // 앱이 없거나 제공자가 없는 구버전이면 여기로 온다
         mapOf<String, Any?>("error" to "unavailable")
+      }
+    }
+
+    // 설치된 내 앱의 버전 (허용 패키지만). 설치 안 됨이면 null
+    AsyncFunction("appVersion") { pkg: String ->
+      if (pkg !in allowedPackages) return@AsyncFunction null
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      try {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        mapOf<String, Any?>("name" to info.versionName, "code" to info.longVersionCode.toDouble())
+      } catch (e: Exception) {
+        null
       }
     }
 
