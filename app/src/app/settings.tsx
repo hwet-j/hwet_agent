@@ -7,12 +7,6 @@ import { Button, Field, Section } from '@/components/ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { syncAutoTask } from '@/automation/background';
-import { getDigestSettings, setDigestSettings } from '@/automation/digest';
-import { getMissedReminder, setMissedReminder } from '@/automation/missed';
-import { getUpdateNotify, setUpdateNotify } from '@/automation/update';
-import { getLeaseCalendar, setLeaseCalendar, syncLeaseCalendar } from '@/automation/leaseCalendar';
-import * as Notifications from 'expo-notifications';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
@@ -46,12 +40,6 @@ export default function SettingsScreen() {
   const [autoRecord, setAutoRecord] = useState(false);
   const [brief, setBrief] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
-  const [updNotify, setUpdNotify] = useState(false);
-  const [missed, setMissed] = useState(false);
-  const [leaseCal, setLeaseCal] = useState(false);
-  const [dgEnabled, setDgEnabled] = useState(false);
-  const [dgHour, setDgHour] = useState('8');
-  const [dgMinute, setDgMinute] = useState('0');
   const googleLogin = useGoogleLogin();
 
   useEffect(() => {
@@ -64,13 +52,6 @@ export default function SettingsScreen() {
     (async () => {
       setHasKey(!!(await getApiKey()));
       setModelText(await getModel());
-      setLeaseCal(await getLeaseCalendar());
-      setMissed(await getMissedReminder());
-      setUpdNotify(await getUpdateNotify());
-      const dg = await getDigestSettings();
-      setDgEnabled(dg.enabled);
-      setDgHour(String(dg.hour));
-      setDgMinute(String(dg.minute));
       const b = await getBriefing();
       setBrEnabled(b.enabled);
       setHour(String(b.hour));
@@ -113,63 +94,6 @@ export default function SettingsScreen() {
     setHour(String(b.hour));
     setMinute(String(b.minute));
     await setBriefing(b);
-  };
-
-  const toggleLeaseCal = async (on: boolean) => {
-    if (on && !(await isGoogleConnected())) {
-      Alert.alert('구글 계정이 필요해요', '아래 "구글 캘린더 연결"에서 먼저 구글 계정을 연결해 주세요.');
-      return;
-    }
-    await setLeaseCalendar(on);
-    await syncAutoTask(on || dgEnabled || missed || updNotify).catch(() => {});
-    setLeaseCal(on);
-    if (on) {
-      const n = await syncLeaseCalendar().catch(() => 0);
-      Alert.alert('월세 만기 일정', n > 0 ? `계약 만기 ${n}건을 구글 캘린더에 등록했어요.` : '새로 등록할 만기 일정이 없어요. (LeaseLog 를 한 번 열어 두면 읽어 와요)');
-    }
-  };
-
-  const toggleMissed = async (on: boolean) => {
-    if (on) {
-      const p = await Notifications.requestPermissionsAsync();
-      if (!p.granted) {
-        Alert.alert('알림 권한이 꺼져 있어요', '휴대폰 설정에서 알림을 허용해 주세요.');
-        return;
-      }
-    }
-    await setMissedReminder(on);
-    await syncAutoTask(on || dgEnabled || leaseCal || updNotify).catch(() => {});
-    setMissed(on);
-  };
-
-  const toggleUpdate = async (on: boolean) => {
-    if (on) {
-      const p = await Notifications.requestPermissionsAsync();
-      if (!p.granted) {
-        Alert.alert('알림 권한이 꺼져 있어요', '휴대폰 설정에서 알림을 허용해 주세요.');
-        return;
-      }
-    }
-    await setUpdateNotify(on);
-    await syncAutoTask(on || dgEnabled || missed || leaseCal).catch(() => {});
-    setUpdNotify(on);
-  };
-
-  const saveDigest = async (enabled: boolean) => {
-    if (enabled) {
-      const p = await Notifications.requestPermissionsAsync();
-      if (!p.granted) {
-        Alert.alert('알림 권한이 꺼져 있어요', '요약 알림을 받으려면 휴대폰 설정에서 알림을 허용해 주세요.');
-        return;
-      }
-    }
-    const prev = await getDigestSettings();
-    const next = { ...prev, enabled, hour: clamp(dgHour, 23), minute: clamp(dgMinute, 59) };
-    await setDigestSettings(next);
-    await syncAutoTask(enabled || missed || leaseCal || updNotify).catch(() => {});
-    setDgEnabled(enabled);
-    setDgHour(String(next.hour));
-    setDgMinute(String(next.minute));
   };
 
   return (
@@ -283,40 +207,8 @@ export default function SettingsScreen() {
             </ThemedText>
           </Section>
 
-          <Section title="오늘의 요약 알림 (자동)" hint="정한 시각 이후 한 번, 오늘 일정·남은 복약과 루틴·월세 미납을 알림으로 보내 드려요. AI를 쓰지 않아 비용이 들지 않아요. 안드로이드 특성상 정확히 그 시각이 아니라 몇 분~수십 분 늦을 수 있어요.">
-            <View style={styles.row}>
-              <ThemedText style={styles.flex}>요약 알림 받기</ThemedText>
-              <Switch value={dgEnabled} onValueChange={saveDigest} />
-            </View>
-            <View style={styles.row}>
-              <Field style={styles.time} value={dgHour} onChangeText={setDgHour} keyboardType="number-pad" maxLength={2} />
-              <ThemedText>시</ThemedText>
-              <Field style={styles.time} value={dgMinute} onChangeText={setDgMinute} keyboardType="number-pad" maxLength={2} />
-              <ThemedText>분</ThemedText>
-              <View style={styles.flex} />
-              {dgEnabled && <Button title="시각 적용" kind="soft" onPress={() => saveDigest(true)} />}
-            </View>
-          </Section>
-
-          <Section title="새 버전 알림 (자동)" hint="GitHub 에 새 비서 APK 가 올라오면 한 번 알려 드려요. 알림을 누르면 받는 곳이 열리고, 설치하면 데이터는 그대로 유지돼요. 다른 앱(LeaseLog·가계부 등)은 같은 페이지에 모여 있어요.">
-            <View style={styles.row}>
-              <ThemedText style={styles.flex}>새 버전 알림 받기</ThemedText>
-              <Switch value={updNotify} onValueChange={toggleUpdate} />
-            </View>
-          </Section>
-
-          <Section title="놓친 복약 재알림 (자동)" hint="RoutineLog 의 약·영양제를 정한 시각에서 30분이 지나도 체크하지 않았다면 한 번 더 알려요. 항목마다 한 번만 알리고, 시각이 정해진 항목만 해당돼요. 몇 분 늦을 수 있어요.">
-            <View style={styles.row}>
-              <ThemedText style={styles.flex}>놓친 복약 알림 받기</ThemedText>
-              <Switch value={missed} onValueChange={toggleMissed} />
-            </View>
-          </Section>
-
-          <Section title="월세 계약 만기를 구글 캘린더에 (자동)" hint="LeaseLog 계약 만기일(1년 안)을 구글 캘린더에 종일 일정으로 한 번씩 등록해요. 이미 등록한 건은 다시 만들지 않고, 지운 일정도 되살리지 않아요. 세입자 이름은 넣지 않아요.">
-            <View style={styles.row}>
-              <ThemedText style={styles.flex}>만기 일정 자동 등록</ThemedText>
-              <Switch value={leaseCal} onValueChange={toggleLeaseCal} />
-            </View>
+          <Section title="자동화" hint="요약 알림·놓친 복약·만기 일정·새 버전 알림은 아래쪽 '자동화' 탭으로 옮겼어요.">
+            <ThemedText type="small" themeColor="textSecondary">하단 탭의 「자동화」에서 켜고 끌 수 있어요.</ThemedText>
           </Section>
 
           <Section title="아침 브리핑 (선택)" hint="켜면 매일 정한 시각에 알림이 오고, 알림을 누르면 비서가 오늘 할 일과 메모를 정리해 줘요.">

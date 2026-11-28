@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { kvGet, kvSet } from '@/core/db';
 import { callProvider } from '../../modules/assistant-bridge';
 import { AUTHORITY as ROUTINE_AUTHORITY, dayItems, type RoutineQuery } from '@/integrations/routinelog/pure';
+import { markRun } from './status';
 import { missedDue, missedKey, missedMessage } from './missedPure';
 
 const ON_KEY = 'missed_reminder';
@@ -35,5 +36,6 @@ export async function sendMissedIfAny(now = new Date()): Promise<boolean> {
   if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync(CHANNEL, { name: '놓친 복약 알림', importance: AndroidImportance.HIGH });
   const m = missedMessage(due);
   await Notifications.scheduleNotificationAsync({ content: { title: m.title, body: m.body, data: { type: 'missed_dose' } }, trigger: { channelId: CHANNEL } });
+  await markRun('missed');
   return true;
 }

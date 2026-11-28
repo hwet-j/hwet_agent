@@ -3,6 +3,7 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { kvGet, kvSet } from '@/core/db';
+import { markRun } from './status';
 import { latestAssistantRelease, shouldNotify } from './updatePure';
 
 const ON_KEY = 'update_notify';
@@ -33,5 +34,6 @@ export async function notifyIfNewVersion(): Promise<boolean> {
     content: { title: '비서 앱 새 버전이 있어요', body: `빌드 #${latest.n} — 눌러서 받는 곳을 열어요. (설치하면 데이터는 그대로 유지돼요)`, data: { type: 'update', url: RELEASES_PAGE } },
     trigger: { channelId: CHANNEL },
   });
+  await markRun('update');
   return true;
 }
