@@ -13,7 +13,9 @@ import { CATALOG, type CatalogApp } from '@/integrations/catalog';
 import { probeApp, probeGoogle } from '@/integrations/status';
 import { ago, STATE_LABEL, statusFromError, type AppStatus } from '@/integrations/statusPure';
 
-type Statuses = Partial<Record<CatalogApp['id'], AppStatus | 'loading'>>;
+type Probed = AppStatus & { outdated?: boolean };
+
+type Statuses = Partial<Record<CatalogApp['id'], Probed | 'loading'>>;
 
 export default function AppsScreen() {
   const [status, setStatus] = useState<Statuses>({});
@@ -26,7 +28,7 @@ export default function AppsScreen() {
     setStatus((s) => ({ ...s, ...Object.fromEntries(ids.map((i) => [i, 'loading' as const])) }));
     await Promise.all(
       ids.map(async (i) => {
-        const st: AppStatus = i === 'google' ? ((await probeGoogle()) ? { state: 'ready' } : statusFromError('missing')) : await probeApp(i);
+        const st: Probed = i === 'google' ? ((await probeGoogle()) ? { state: 'ready' } : statusFromError('missing')) : await probeApp(i);
         setStatus((s) => ({ ...s, [i]: st }));
       }),
     );
@@ -87,18 +89,21 @@ export default function AppsScreen() {
 
 }
 
-function badge(app: CatalogApp, st: AppStatus | 'loading' | undefined, theme: ReturnType<typeof useTheme>) {
+function badge(app: CatalogApp, st: Probed | 'loading' | undefined, theme: ReturnType<typeof useTheme>) {
   if (!st || st === 'loading') return { label: '확인 중…', color: theme.textSecondary };
-  if (st.state === 'ready') return { label: app.id === 'google' ? '연결됨' : '연결됨', color: theme.success };
+  if (st.outdated) return { label: '새 버전이 필요해요', color: theme.warn };
+  if (st.state === 'ready') return { label: '연결됨', color: theme.success };
   if (st.state === 'needs_launch') return { label: STATE_LABEL.needs_launch, color: theme.warn };
   return { label: app.id === 'google' ? '연결 안 됨' : STATE_LABEL[st.state], color: theme.danger };
 }
 
-function AppCard({ app, status, onCheck }: { app: CatalogApp; status: AppStatus | 'loading' | undefined; onCheck: () => void }) {
+function AppCard({ app, status, onCheck }: { app: CatalogApp; status: Probed | 'loading' | undefined; onCheck: () => void }) {
   const theme = useTheme();
   const b = badge(app, status, theme);
   const ready = status && status !== 'loading' && status.state === 'ready';
   const ts = status && status !== 'loading' ? status.ts : undefined;
+  const version = status && status !== 'loading' ? status.version : undefined;
+  const outdated = status && status !== 'loading' ? status.outdated : false;
 
   const open = async () => {
     if (!app.openUrl) return router.push('/settings');
@@ -131,6 +136,12 @@ function AppCard({ app, status, onCheck }: { app: CatalogApp; status: AppStatus 
         </View>
       </View>
 
+      {version ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          설치된 버전 {version}
+          {outdated && app.minVersion ? ` · ${app.minVersion} 이상이 필요해요. 최신 APK 로 업데이트해 주세요` : ''}
+        </ThemedText>
+      ) : null}
       {ready && ts ? (
         <ThemedText type="small" themeColor="textSecondary">
           마지막 데이터 {ago(ts)}

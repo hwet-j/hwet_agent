@@ -4,6 +4,7 @@ export type RawSnapshot = { json?: string | null; ts?: number; error?: string | 
 
 type Native = {
   snapshot(authority: string): Promise<RawSnapshot>;
+  appVersion(pkg: string): Promise<{ name?: string | null; code?: number } | null>;
   call(authority: string, method: string, arg: string | null): Promise<RawSnapshot>;
 };
 
@@ -26,5 +27,16 @@ export async function callProvider(authority: string, method: string, arg: unkno
     return await native.call(authority, method, arg == null ? null : JSON.stringify(arg));
   } catch {
     return { error: 'unavailable' };
+  }
+}
+
+/** 설치된 내 앱의 버전. 설치 안 됨(또는 확인 불가)이면 null */
+export async function getAppVersion(pkg: string): Promise<{ name: string; code: number } | null> {
+  if (!native) return null;
+  try {
+    const r = await native.appVersion(pkg);
+    return r?.name ? { name: String(r.name), code: Number(r.code ?? 0) } : null;
+  } catch {
+    return null;
   }
 }

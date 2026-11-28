@@ -1,6 +1,6 @@
 /** 연동 앱 상태: 비서가 앱의 제공자(ContentProvider)를 호출해 본 결과를 사람이 읽을 상태로 바꾼다 */
 export type AppState = 'ready' | 'needs_launch' | 'missing' | 'denied' | 'unknown';
-export type AppStatus = { state: AppState; ts?: number };
+export type AppStatus = { state: AppState; ts?: number; version?: string };
 
 export const statusFromError = (error?: string | null): AppStatus => {
   switch (error) {
@@ -37,4 +37,23 @@ export function ago(ts: number, now: number = Date.now()): string {
   if (s < 86_400) return `${Math.floor(s / 3600)}시간 전`;
   const d = Math.floor(s / 86_400);
   return d === 1 ? '어제' : `${d}일 전`;
+}
+
+/** "1.9.0" 같은 버전을 비교한다: a<b 면 음수, 같으면 0, a>b 면 양수. 숫자가 아닌 부분은 무시 */
+export function compareVersion(a: string, b: string): number {
+  const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** 설치된 버전과 최소 요구 버전으로 상태를 보정한다: 설치 안 됨 → missing, 구버전 → outdated */
+export function withVersion(st: AppStatus, installed: string | null, minVersion?: string): AppStatus & { outdated?: boolean } {
+  if (installed == null) return st.state === 'ready' || st.state === 'needs_launch' ? { ...st } : { ...st, state: 'missing' };
+  const out: AppStatus & { outdated?: boolean } = { ...st, version: installed };
+  if (minVersion && compareVersion(installed, minVersion) < 0) out.outdated = true;
+  return out;
 }
