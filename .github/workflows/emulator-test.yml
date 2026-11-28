@@ -1,0 +1,63 @@
+name: Emulator test
+
+# 비서 앱이 실제 안드로이드(에뮬레이터)에서 켜지는지 확인한다. 시작 직후 충돌을 CI 에서 잡기 위한 검사.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/**']
+    paths: ['app/**', '.github/workflows/emulator-test.yml']
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Generate native Android project (CNG)
+        env:
+          EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}
+        run: npx expo prebuild --platform android --no-install
+      - name: Build release APK (x86_64, 에뮬레이터용)
+        working-directory: app/android
+        env:
+          EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+      - name: Free disk space
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift || true
+      - name: Enable KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          working-directory: app
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          disk-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          script: bash test/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-results
+          path: app/emu-out/

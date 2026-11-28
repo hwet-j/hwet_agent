@@ -45,6 +45,14 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#E2B04F"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.startup.InitializationProvider { *; }\n-keep class * implements androidx.startup.Initializer { <init>(); }"
+          }
+        }
       ]
     ],
     "experiments": {
