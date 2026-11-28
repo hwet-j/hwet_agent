@@ -7,6 +7,7 @@ import { callProvider } from '../../modules/assistant-bridge';
 import { readSnapshot } from '@/integrations/snapshot';
 import { pickCalendar, pickLeaselog } from '@/integrations/snapshotPure';
 import { AUTHORITY as ROUTINE_AUTHORITY, dayItems, type RoutineQuery } from '@/integrations/routinelog/pure';
+import { markRun } from './status';
 import { buildDigest, isDue, type DigestInput } from './digestPure';
 import { expiryDue, occupiedRooms, payDayToday, type Stages } from './leasePure';
 
@@ -107,5 +108,6 @@ export async function sendDigestIfDue(now = new Date()): Promise<boolean> {
     trigger: { channelId: CHANNEL },
   });
   if (pendingStages) await kvSet(STAGES_KEY, JSON.stringify(pendingStages));
+  await markRun('digest');
   return true;
 }

@@ -4,6 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { sendDigestIfDue } from './digest';
 import { syncLeaseCalendar } from './leaseCalendar';
 import { sendMissedIfAny } from './missed';
+import { markRun } from './status';
 import { notifyIfNewVersion } from './update';
 
 export const AUTO_TASK = 'auto-digest';
@@ -11,6 +12,7 @@ export const AUTO_TASK = 'auto-digest';
 // 앱이 꺼져 있어도 시스템이 주기적으로(최소 15분, 정확하지 않음) 깨워 준다. 정의는 앱 시작 시 한 번 실행되어야 한다
 TaskManager.defineTask(AUTO_TASK, async () => {
   try {
+    await markRun('task'); // 시스템이 깨워 줬다는 표시 (자동화 화면에서 확인)
     await sendDigestIfDue();
     await syncLeaseCalendar().catch(() => {});
     await sendMissedIfAny().catch(() => {});

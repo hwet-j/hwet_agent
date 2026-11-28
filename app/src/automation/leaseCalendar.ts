@@ -3,6 +3,7 @@ import { addEvent } from '@/integrations/google/calendar';
 import { isGoogleConnected } from '@/integrations/google/auth';
 import { readSnapshot } from '@/integrations/snapshot';
 import { pickLeaselog } from '@/integrations/snapshotPure';
+import { markRun } from './status';
 import { leaseCalendarEvents, occupiedRooms } from './leasePure';
 
 const ON_KEY = 'lease_calendar';
@@ -38,6 +39,9 @@ export async function syncLeaseCalendar(): Promise<number> {
       break; // 구글 오류(만료 등)면 다음 실행에서 다시 시도
     }
   }
-  if (created) await kvSet(DONE_KEY, JSON.stringify([...seen].slice(-500)));
+  if (created) {
+    await kvSet(DONE_KEY, JSON.stringify([...seen].slice(-500)));
+    await markRun('leaseCal');
+  }
   return created;
 }

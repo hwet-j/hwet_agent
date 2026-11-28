@@ -25,6 +25,10 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>기록</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon md="history" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="automation">
+        <NativeTabs.Trigger.Label>자동화</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon md="bolt" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <NativeTabs.Trigger.Label>설정</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon md="settings" />

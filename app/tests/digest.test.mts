@@ -138,3 +138,20 @@ test('새 버전: assistant-apk 태그 중 최대 번호, 같은 번호는 한 �
   assert.equal(latestAssistantRelease('x'), null);
   assert.equal(shouldNotify(1, null, 0), false);
 });
+
+import { formatAgo, parseRuns } from '../src/automation/statusPure.ts';
+
+test('마지막 실행 표기', () => {
+  const now = Date.UTC(2026, 10, 28, 12, 0, 0);
+  assert.equal(formatAgo(undefined, now), '아직 실행 기록이 없어요');
+  assert.equal(formatAgo(now - 20_000, now), '방금');
+  assert.equal(formatAgo(now - 5 * 60_000, now), '5분 전');
+  assert.equal(formatAgo(now - 3 * 3_600_000, now), '3시간 전');
+  assert.equal(formatAgo(now - 50 * 3_600_000, now), '2일 전');
+});
+
+test('실행 기록 파싱: 깨진 값은 비움', () => {
+  assert.deepEqual(parseRuns('x'), {});
+  assert.deepEqual(parseRuns(JSON.stringify({ task: 5, digest: 'a', zzz: 1, update: 7 })), { task: 5, update: 7 });
+  assert.deepEqual(parseRuns(null), {});
+});
