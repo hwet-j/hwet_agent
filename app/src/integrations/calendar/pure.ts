@@ -230,3 +230,65 @@ export function buildCalendarShowLink(date: string, now: number = Date.now(), rn
   const cmd = { v: 1, id: cmdId(now, rnd), ts: now, op: 'show', date: ymdOf(date, 'date') };
   return `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`;
 }
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** 시간대 표시(Z·+09:00)가 있거나 초가 있어도 캘린더 앱이 읽는 현지 'YYYY-MM-DDTHH:mm' / 'YYYY-MM-DD' 로 바꾼다 */
+function localStamp(v: unknown, allDay: boolean, field: string): string {
+  if (typeof v !== 'string' || !v.trim()) throw new Error(`${field} 가 필요해요`);
+  const s = v.trim();
+  if (DATE_ONLY.test(s)) {
+    if (!allDay) throw new Error(`${field} 에 시각이 필요해요. 예: 2026-11-27T15:00 (종일 일정이면 allDay 를 true 로)`);
+    return s;
+  }
+  const d = parse(s, field);
+  const ymd = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return allDay ? ymd : `${ymd}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 캘린더 앱에 일정을 **바로 등록**하라는 명령. 앱이 구글 연결까지 알아서 처리하고 결과를 비서로 회신한다 */
+export function buildCalendarAddLink(i: Record<string, unknown>, now: number = Date.now(), rnd: () => number = Math.random): { id: string; url: string } {
+  const title = opt(i.title);
+  if (!title) throw new Error('title 이 필요해요');
+  const allDay = i.allDay === true;
+  const id = cmdId(now, rnd);
+  const cmd: Record<string, unknown> = { v: 1, id, ts: now, op: 'add', title: title.slice(0, 200), start: localStamp(i.start, allDay, 'start') };
+  if (allDay) cmd.allDay = true;
+  if (i.end != null && opt(i.end)) cmd.end = localStamp(i.end, allDay, 'end');
+  const loc = opt(i.location);
+  if (loc) cmd.location = loc.slice(0, 200);
+  const notes = opt(i.notes);
+  if (notes) cmd.notes = notes.slice(0, 1000);
+  return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
+}
+
+const EVENT_ID = /^[\w-]{1,64}$/;
+
+function changeFields(i: Record<string, unknown>, cmd: Record<string, unknown>) {
+  const allDay = i.allDay === true ? true : i.allDay === false ? false : undefined;
+  if (opt(i.title) !== undefined) cmd.title = opt(i.title)!.slice(0, 200);
+  if (allDay !== undefined) cmd.allDay = allDay;
+  if (i.start != null && opt(i.start)) cmd.start = localStamp(i.start, allDay === true || DATE_ONLY.test(String(i.start)), 'start');
+  if (i.end != null && opt(i.end)) cmd.end = localStamp(i.end, allDay === true || DATE_ONLY.test(String(i.end)), 'end');
+  // 빈 문자열은 "지우기"
+  if (typeof i.location === 'string') cmd.location = i.location.trim().slice(0, 200);
+  if (typeof i.notes === 'string') cmd.notes = i.notes.trim().slice(0, 1000);
+}
+
+/** 캘린더 앱의 일정 하나를 바로 수정하라는 명령 (event_id 는 calendar_app_events 결과의 id) */
+export function buildCalendarUpdateLink(i: Record<string, unknown>, now: number = Date.now(), rnd: () => number = Math.random): { id: string; url: string } {
+  const eventId = opt(i.event_id);
+  if (!eventId || !EVENT_ID.test(eventId)) throw new Error('event_id 가 필요해요 (calendar_app_events 결과의 id 를 그대로)');
+  const id = cmdId(now, rnd);
+  const cmd: Record<string, unknown> = { v: 1, id, ts: now, op: 'update', eventId };
+  changeFields(i, cmd);
+  if (Object.keys(cmd).length <= 5) throw new Error('바꿀 항목(title, start, end, allDay, location, notes)이 없어요');
+  return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
+}
+
+/** 캘린더 앱의 일정 하나를 바로 삭제하라는 명령 */
+export function buildCalendarDeleteLink(i: Record<string, unknown>, now: number = Date.now(), rnd: () => number = Math.random): { id: string; url: string } {
+  const eventId = opt(i.event_id);
+  if (!eventId || !EVENT_ID.test(eventId)) throw new Error('event_id 가 필요해요 (calendar_app_events 결과의 id 를 그대로)');
+  const id = cmdId(now, rnd);
+  return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify({ v: 1, id, ts: now, op: 'delete', eventId }))}` };
+}
