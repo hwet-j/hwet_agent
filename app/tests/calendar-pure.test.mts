@@ -112,3 +112,18 @@ test('일정 설명: 시간/종일/여러 날/제목 없음/장소', () => {
   assert.equal(describeEvent({ start: { dateTime: local(11, 27, 15) } }), '11/27(금) 15:00 · (제목 없음)');
   assert.equal(describeEvent({ start: { dateTime: local(11, 27, 22) }, end: { dateTime: local(11, 28, 1) } }, ), '11/27(금) 22:00 ~ 11/28(토) 01:00 · (제목 없음)');
 });
+
+import { buildCalendarAddLink } from '../src/integrations/calendar/pure.ts';
+
+test('일정 바로 등록 링크: 현지 시각으로 정규화, 종일·검증', () => {
+  const { url } = buildCalendarAddLink({ title: ' 치과 ', start: '2026-12-01T15:00:30', end: '2026-12-01T16:00', location: '강남' }, 1_700_000_000_000, () => 0.5);
+  assert.match(url, /^calendarapp:\/\/assistant\?cmd=/);
+  const cmd = JSON.parse(decodeURIComponent(url.split('cmd=')[1]));
+  assert.deepEqual({ op: cmd.op, v: cmd.v, title: cmd.title, start: cmd.start, end: cmd.end, location: cmd.location }, { op: 'add', v: 1, title: '치과', start: '2026-12-01T15:00', end: '2026-12-01T16:00', location: '강남' });
+  const all = JSON.parse(decodeURIComponent(buildCalendarAddLink({ title: '제사', start: '2026-12-01', allDay: true }).url.split('cmd=')[1]));
+  assert.equal(all.allDay, true);
+  assert.equal(all.start, '2026-12-01');
+  assert.throws(() => buildCalendarAddLink({ start: '2026-12-01T15:00' }), /title/);
+  assert.throws(() => buildCalendarAddLink({ title: 'x', start: '2026-12-01' }), /시각/);
+  assert.throws(() => buildCalendarAddLink({ title: 'x', start: '내일' }), /올바른/);
+});

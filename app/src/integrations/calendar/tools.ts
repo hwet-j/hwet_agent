@@ -6,7 +6,7 @@ import { addEvent, deleteEvent, getEventLite, listEvents, updateEvent } from '..
 import { bridge } from '../bridge';
 import { readSnapshot } from '../snapshot';
 import { pickCalendar } from '../snapshotPure';
-import { buildCalendarDeepLink, buildCalendarEventsQuery, describeEvent, normalizeChanges, type NewEvent } from './pure';
+import { buildCalendarAddLink, buildCalendarDeepLink, buildCalendarEventsQuery, describeEvent, normalizeChanges, type NewEvent } from './pure';
 
 const dateTimeNote =
   '날짜는 ISO 8601. 시간대 표시가 없으면 기기 현지 시각(예: 2026-11-27T15:00). 종일은 날짜만(2026-12-01).';
@@ -77,6 +77,45 @@ const calendarAppEventsTool: AgentTool = {
   run: readCalendarApp,
 };
 
+/** 캘린더 앱에 일정을 바로 등록한다. 캘린더 앱의 구글 연결을 그대로 쓰므로 비서에 구글 계정을 따로 연결할 필요가 없다 */
+const calendarAddTool: AgentTool = {
+  name: 'calendar_app_add_event',
+  label: '캘린더 앱에 일정 등록',
+  needsConfirm: true,
+  describe: (i) => `캘린더 앱에 일정 등록: ${i.title} (${i.start}${i.end ? ` ~ ${i.end}` : ''})`,
+  description:
+    '내 "캘린더" 앱에 일정을 **바로 등록**한다(새 창을 열어 사용자가 저장하게 하지 않는다). 캘린더 앱이 구글과 연결돼 있으면 구글 캘린더에도 자동으로 올라간다. ' +
+    '"내일 3시에 치과 넣어줘" 같은 일정 추가 요청의 기본 도구다. 시간(또는 날짜)을 말하지 않았으면 추측하지 말고 먼저 묻는다. 기간을 말하지 않으면 1시간. ' +
+    '등록 전에 calendar_app_events(또는 gcal_list_events)로 그 시간대에 겹치는 일정이 있는지 보고, 겹치면 알려 준 뒤 사용자가 원하면 등록한다. ' +
+    '결과의 duplicate 가 true 면 이미 같은 일정이 있어 새로 만들지 않은 것이다. googleSynced 가 false 면 기기에만 저장되고 나중에 구글에 올라간다. ' +
+    '수정·삭제는 이 도구로 못 한다(구글 캘린더가 연결돼 있으면 gcal 도구, 아니면 캘린더 앱에서 직접 하도록 안내). ' + dateTimeNote,
+  inputSchema: { type: 'object', properties: eventProps, required: ['title', 'start'] },
+  openLink: (i) => ({ app: 'calendar', label: '캘린더 앱에서 보기', date: typeof i.start === 'string' ? i.start.slice(0, 10) : new Date().toLocaleDateString('sv-SE') }),
+  async preview(input) {
+    const { allDay } = input;
+    return [`제목: ${input.title}`, `${allDay ? '날짜' : '시작'}: ${input.start}`, ...(input.end ? [`끝: ${input.end}`] : allDay ? [] : ['기간: 1시간(말하지 않아서)']), ...(input.location ? [`장소: ${input.location}`] : [])].join('\n');
+  },
+  async run(input) {
+    const { id, url } = buildCalendarAddLink(input); // 입력 검증 실패 시 여기서 예외
+    const reply = bridge.wait(id, 'calendar', 25_000);
+    reply.catch(() => {});
+    try {
+      await Linking.openURL(url);
+    } catch {
+      bridge.cancel(id);
+      throw new Error('캘린더 앱을 열 수 없어요. 설치되어 있는지, 일정 등록을 지원하는 최신 버전인지 확인해 주세요.');
+    }
+    try {
+      const r = await reply;
+      if (!r.ok) throw new Error(`캘린더 앱이 일정을 등록하지 못했어요: ${r.error ?? '알 수 없는 오류'}`);
+      return { source: '캘린더 앱', added: true, event: r.data };
+    } catch (e) {
+      if (e instanceof Error && e.message === 'timeout') throw new Error('캘린더 앱에서 응답이 없어요. 등록됐는지 확인할 수 없어요. 캘린더 앱을 최신 버전으로 업데이트했는지 확인하고, 일정을 조회해 확인해 주세요.');
+      throw e;
+    }
+  },
+};
+
 const calendarAppTool: AgentTool = {
   name: 'calendar_app_new_event',
   label: '캘린더 앱에서 새 일정 열기',
@@ -84,7 +123,7 @@ const calendarAppTool: AgentTool = {
   describe: (i) => `캘린더 앱 새 일정 화면 열기: ${i.title} (${i.start})`,
   description:
     '내 "캘린더" 앱을 열어 값이 채워진 새 일정 화면을 보여 준다. 자동 저장되지 않고 사용자가 저장 버튼을 눌러야 등록된다. ' +
-    '구글 계정 연결 없이 빠르게 일정 초안을 만들 때 사용한다.',
+    '사용자가 직접 고쳐서 저장하겠다고 할 때만 쓴다. 일반적인 일정 추가는 calendar_app_add_event 로 바로 등록한다.',
   needsConfirm: false,
   inputSchema: { type: 'object', properties: eventProps, required: ['title', 'start'] },
   async run(input) {
@@ -190,10 +229,10 @@ const gcalTools: AgentTool[] = [
 
 /** 구글 계정이 연결된 경우에만 구글 캘린더 도구를 노출한다. */
 export async function calendarTools(): Promise<AgentTool[]> {
-  return (await isGoogleConnected()) ? [calendarAppTool, calendarAppEventsTool, ...gcalTools] : [calendarAppTool, calendarAppEventsTool];
+  return (await isGoogleConnected()) ? [calendarAddTool, calendarAppTool, calendarAppEventsTool, ...gcalTools] : [calendarAddTool, calendarAppTool, calendarAppEventsTool];
 }
 
 /** 연결 여부와 무관한 전체 도구 목록 (기록·채팅에서 이름으로 라벨을 찾을 때) */
 export function allCalendarTools(): AgentTool[] {
-  return [calendarAppTool, calendarAppEventsTool, ...gcalTools];
+  return [calendarAddTool, calendarAppTool, calendarAppEventsTool, ...gcalTools];
 }
