@@ -47,6 +47,7 @@ class WakeWordService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val threshold = intent?.getFloatExtra("threshold", 0.25f) ?: 0.25f
+    getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastStart", System.currentTimeMillis()).apply()
     startInForeground()
     if (!alive) {
       alive = true
@@ -144,6 +145,7 @@ class WakeWordService : Service() {
         val res = kws.getResult(stream)
         if (res.keyword.isNotBlank()) {
           Log.i(TAG, "호출어 감지")
+          getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastHeard", System.currentTimeMillis()).apply()
           kws.reset(stream)
           pausedUntil = System.currentTimeMillis() + PAUSE_MS
           onHeard()

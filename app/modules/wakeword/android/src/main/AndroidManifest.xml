@@ -3,6 +3,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <!-- 안드로이드 10+ 는 백그라운드에서 화면을 못 띄운다. "다른 앱 위에 표시"를 허용하면 호출어로 비서를 바로 열 수 있다 -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <application>
     <!-- "Hey Puppet" 호출어를 기기 안에서만 듣는 서비스. 사용자가 설정에서 켠 동안에만 실행된다 -->
     <service
