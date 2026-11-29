@@ -16,12 +16,14 @@ type Phase = 'listening' | 'thinking' | 'answer' | 'error';
  * 음성 모드: 듣기 → (자동 전송) → 생각 중 → 답변 표시 + 음성으로 읽기 → (설정에 따라) 다시 듣기.
  * onSubmit 은 말한 내용을 비서에게 보내고 최종 답변 텍스트를 돌려준다.
  */
-export function VoiceOverlay({ visible, onClose, onSubmit, settings }: {
+export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSilence = false }: {
   visible: boolean;
   onClose: () => void;
   /** onText: 답변 글자가 도착하는 대로 받는 콜백 (첫 문장부터 읽기 위함) */
   onSubmit: (text: string, onText?: (delta: string) => void) => Promise<string | null>;
   settings: VoiceSettings;
+  /** 이어 말하기용: 아무 말도 없으면 자동으로 닫는다 */
+  closeOnSilence?: boolean;
 }) {
   const theme = useTheme();
   const [phase, setPhase] = useState<Phase>('listening');
@@ -111,6 +113,13 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  // 이어 말하기: 아무도 말하지 않으면 잠깐 뒤에 닫는다
+  useEffect(() => {
+    if (!visible || !closeOnSilence || phase !== 'listening' || voice.phase !== 'error') return;
+    const id = setTimeout(onClose, 1200);
+    return () => clearTimeout(id);
+  }, [visible, closeOnSilence, phase, voice.phase, onClose]);
+
   useEffect(() => {
     Animated.timing(pulse, { toValue: 1 + Math.min(Math.max(voice.level, 0), 10) / 25, duration: 90, useNativeDriver: true }).start();
   }, [voice.level, pulse]);
@@ -125,7 +134,7 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings }: {
     phase === 'listening' ? (voice.phase === 'error' ? (voice.error ?? '잘 못 들었어요') : '듣고 있어요…')
     : phase === 'thinking' ? '생각 중…'
     : phase === 'error' ? '답변을 받지 못했어요'
-    : '';
+    : '탭하면 읽기를 멈추고 바로 이어서 말할 수 있어요';
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} statusBarTranslucent>

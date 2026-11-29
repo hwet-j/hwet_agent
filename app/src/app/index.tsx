@@ -140,6 +140,9 @@ export default function ChatScreen() {
   const attachRef = useRef<Attachment[]>([]);
   const { q, listen, say } = useLocalSearchParams<{ q?: string; listen?: string; say?: string }>();
   const [voiceOpen, setVoiceOpen] = useState(false);
+  /** 호출어로 받은 답을 읽은 뒤 이어서 듣는 중 (조용하면 자동으로 닫힘) */
+  const [followUp, setFollowUp] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const historyRef = useRef<History>([]);
   const busyRef = useRef(false);
@@ -299,12 +302,29 @@ export default function ChatScreen() {
     if (saidRef.current === text) return;
     saidRef.current = text;
     queueMicrotask(async () => {
-      const ttsOn = (await getVoiceSettings()).tts;
+      const vs = await getVoiceSettings();
+      const ttsOn = vs.tts;
       let buf = '';
       let spoke = false;
+      let pending = 0;
+      let finished = false;
+      // 다 읽고 나면 (대화 모드가 켜져 있으면) 호출어 없이 이어서 말할 수 있게 듣기 시작한다
+      const afterSpeech = () => {
+        setSpeaking(false);
+        if (vs.relisten) {
+          setFollowUp(true);
+          setVoiceOpen(true);
+        }
+      };
       const speak = (sentence: string) => {
         spoke = true;
-        Speech.speak(toSpeech(sentence), { language: 'ko-KR' });
+        pending++;
+        setSpeaking(true);
+        const done = () => {
+          pending--;
+          if (finished && pending <= 0) afterSpeech();
+        };
+        Speech.speak(toSpeech(sentence), { language: 'ko-KR', onDone: done, onStopped: done, onError: done });
       };
       // 답이 오는 대로 첫 문장부터 읽는다
       const a = await send(text, ttsOn ? (d) => {
@@ -313,9 +333,12 @@ export default function ChatScreen() {
         buf = r.rest;
         r.sentences.forEach(speak);
       } : undefined);
-      if (!ttsOn || !a) return;
+      if (!a) return;
+      if (!ttsOn) return afterSpeech();
       takeSentences(buf, true).sentences.forEach(speak);
       if (!spoke) speak(a);
+      finished = true;
+      if (pending <= 0) afterSpeech();
     });
   }, [say, send]);
 
@@ -438,6 +461,18 @@ export default function ChatScreen() {
               );
             }}
           />
+          {speaking && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="읽기 멈추기"
+              onPress={() => {
+                Speech.stop();
+                setSpeaking(false);
+              }}
+              style={[styles.errorBar, { backgroundColor: theme.accent + '22' }]}>
+              <ThemedText type="smallBold">■ 읽는 중이에요. 눌러서 멈추기</ThemedText>
+            </Pressable>
+          )}
           {error && (
             <View style={[styles.errorBar, { backgroundColor: theme.danger + '1A' }]}>
               <ThemedText type="small" style={[styles.flex, { color: theme.danger }]}>
@@ -506,7 +541,7 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <VoiceOverlay visible={voiceOpen} onClose={() => setVoiceOpen(false)} onSubmit={(t, onText) => send(t, onText)} settings={voiceSettings} />
+      <VoiceOverlay visible={voiceOpen} closeOnSilence={followUp} onClose={() => { setVoiceOpen(false); setFollowUp(false); }} onSubmit={(t, onText) => send(t, onText)} settings={voiceSettings} />
     </ThemedView>
   );
 }
