@@ -17,6 +17,7 @@ import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.RecognitionListener
@@ -52,6 +53,7 @@ class WakeWordService : Service() {
   }
 
   @Volatile private var alive = false
+  private var wake: PowerManager.WakeLock? = null
   private var worker: Thread? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -60,6 +62,10 @@ class WakeWordService : Service() {
     val threshold = intent?.getFloatExtra("threshold", 0.25f) ?: 0.25f
     getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastStart", System.currentTimeMillis()).apply()
     startInForeground()
+    if (wake == null) {
+      // 화면이 꺼져도 호출어를 들으려면 CPU 가 잠들면 안 된다 (배터리를 더 쓴다)
+      wake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hwetassistant:wakeword").also { it.acquire() }
+    }
     if (!alive) {
       alive = true
       running = true
@@ -72,6 +78,8 @@ class WakeWordService : Service() {
     alive = false
     running = false
     worker?.interrupt()
+    try { wake?.release() } catch (_: Throwable) {}
+    wake = null
     super.onDestroy()
   }
 

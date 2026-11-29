@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
-import { openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
+import { openFullScreenSettings, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
 import { ago } from '@/integrations/statusPure';
 import { getVoiceSettings, setVoiceSetting, type VoiceSettings } from '@/voice/settings';
 import { GOOGLE_CLIENT_ID, clearGoogle, getGoogleEmail, isGoogleConnected } from '@/integrations/google/auth';
@@ -239,12 +239,13 @@ export default function SettingsScreen() {
                 }}
               />
             </View>
-            {wake && diag && !diag.overlay ? (
+            {wake && diag && (!diag.overlay || !diag.fullScreen) ? (
               <View style={{ gap: Spacing.two }}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {'앱이 꺼져 있거나 다른 앱을 쓰는 중에 부르면 비서 화면을 바로 열려면 "다른 앱 위에 표시"를 허용해야 해요. 허용하지 않으면 "듣고 있어요" 알림만 떠요.'}
+                  {'잠금화면이나 꺼진 화면에서 부르면 화면이 켜지고 비서가 바로 뜨게 하려면 아래 두 가지를 허용해 주세요. 허용하지 않으면 답이 준비된 알림만 떠요.'}
                 </ThemedText>
-                <Button title='"다른 앱 위에 표시" 허용하러 가기' onPress={openOverlaySettings} />
+                {!diag.overlay ? <Button title={'"다른 앱 위에 표시" 허용하러 가기'} onPress={openOverlaySettings} /> : null}
+                {!diag.fullScreen ? <Button title={'"전체 화면 알림" 허용하러 가기'} onPress={openFullScreenSettings} /> : null}
               </View>
             ) : null}
             {wake && diag ? (

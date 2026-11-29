@@ -6,6 +6,8 @@ type Native = {
   start(threshold: number): void;
   stop(): void;
   canOverlay(): boolean;
+  canFullScreen(): boolean;
+  openFullScreenSettings(): void;
   openOverlaySettings(): void;
   lastHeard(): number;
   lastStart(): number;

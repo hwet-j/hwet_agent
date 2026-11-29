@@ -1,8 +1,10 @@
 package expo.modules.wakeword
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
@@ -43,6 +45,20 @@ class WakeWordModule : Module() {
     Function("openOverlaySettings") {
       val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      null
+    }
+
+    /** 잠금화면·화면 꺼짐 상태에서 알림으로 앱을 띄우는 "전체 화면 알림" 허용 여부 (안드로이드 14+ 는 사용자가 허용해야 함) */
+    Function("canFullScreen") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      if (Build.VERSION.SDK_INT >= 34) (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent() else true
+    }
+
+    Function("openFullScreenSettings") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      if (Build.VERSION.SDK_INT >= 34) {
+        ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
       null
     }
 
