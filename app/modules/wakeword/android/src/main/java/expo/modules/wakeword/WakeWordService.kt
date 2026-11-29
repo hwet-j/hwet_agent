@@ -71,7 +71,7 @@ class WakeWordService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val threshold = intent?.getFloatExtra("threshold", 0.25f) ?: 0.25f
+    val threshold = intent?.getFloatExtra("threshold", 0.15f) ?: 0.15f
     getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastStart", System.currentTimeMillis()).apply()
     startInForeground()
     if (!alive) {
@@ -182,7 +182,7 @@ class WakeWordService : Service() {
           modelType = "zipformer2",
         ),
         keywordsFile = p("keywords.txt"),
-        keywordsScore = 1.5f,
+        keywordsScore = 2.0f,
         keywordsThreshold = threshold,
       )
       kws = KeywordSpotter(null, cfg)
@@ -215,7 +215,8 @@ class WakeWordService : Service() {
         var peak = 0
         for (i in 0 until n) { val a = kotlin.math.abs(buf[i].toInt()); if (a > peak) peak = a }
         level = peak / 32768f
-        val f = FloatArray(n) { buf[it] / 32768f }
+        // 폰 마이크는 소리가 작게 들어와 호출어를 놓치기 쉬워서 3배로 키운다 (합성 음성 시험에서 큰 소리에도 해가 없었다)
+        val f = FloatArray(n) { (buf[it] * 3f / 32768f).coerceIn(-1f, 1f) }
         stream.acceptWaveform(f, 16000)
         while (kws.isReady(stream)) kws.decode(stream)
         val res = kws.getResult(stream)

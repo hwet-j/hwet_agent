@@ -14,6 +14,7 @@ export function WakeTest({ enabled }: { enabled: boolean }) {
   const [on, setOn] = useState(false);
   const [probe, setProbe] = useState<WakeProbe | null>(null);
   const [listening, setListening] = useState(true);
+  const [running, setRunning] = useState(true);
   const [startedAt, setStartedAt] = useState(0);
   const [peak, setPeak] = useState(0);
 
@@ -25,7 +26,9 @@ export function WakeTest({ enabled }: { enabled: boolean }) {
         setPeak((v) => Math.max(v * 0.9, p.level));
         setProbe(p);
       }
-      setListening(wakeDiag()?.listening ?? false);
+      const d = wakeDiag();
+      setListening(d?.listening ?? false);
+      setRunning(d?.running ?? false);
     }, 300);
     return () => {
       clearInterval(id);
@@ -55,7 +58,11 @@ export function WakeTest({ enabled }: { enabled: boolean }) {
   return (
     <View style={styles.box}>
       <ThemedText type="smallBold">{`"${WAKE_PHRASE}"이라고 말한 뒤, 이어서 한국어로 아무 말이나 해 보세요`}</ThemedText>
-      {!listening ? (
+      {!running ? (
+        <ThemedText type="small" style={{ color: theme.danger }}>
+          호출어 서비스가 꺼져 있어요. 위의 호출어 스위치를 껐다가 다시 켜 보세요.
+        </ThemedText>
+      ) : !listening ? (
         <ThemedText type="small" style={{ color: theme.warn }}>
           지금은 쉬는 중이라 들을 수 없어요. 충전 중에만 듣기·쉬는 시간 설정을 확인해 주세요.
         </ThemedText>
