@@ -1,6 +1,6 @@
 /** 비서가 연동하는 내 앱 목록 (연동 앱 탭에 보여줄 설명) */
 export type CatalogApp = {
-  id: 'leaselog' | 'calendar' | 'flowledger' | 'routinelog' | 'google';
+  id: 'leaselog' | 'calendar' | 'flowledger' | 'routinelog' | 'worldbrief' | 'google';
   name: string;
   tagline: string;
   emoji: string;
@@ -19,8 +19,8 @@ export type CatalogApp = {
 export const CATALOG: CatalogApp[] = [
   {
     id: 'flowledger', pkg: 'com.hwetj.flowledger', name: 'FlowLedger', tagline: '가계부 · 자산 기록', emoji: '💰', openUrl: 'flowledger://', needs: '최신 버전, 한 번 실행',
-    read: ['통장 잔액·분류·예산', '기간별 지출 통계(분류 비율, 전월 비교)', '거래 내역 검색'],
-    write: ['수입·지출·이체 기록 (앱을 열지 않고 바로)', '거래 수정·삭제', '통장 자동 지정 규칙'],
+    read: ['기간별 수입·지출 통계(분류 비율, 전월 비교)', '거래 내역·구매 품목 검색'],
+    write: ['수입·지출·이체 기록 (앱을 열지 않고 바로)', '거래 수정·삭제', '자동 지정 규칙'],
     examples: ['점심 9천원 먹었어', '이번 달 어디에 돈 많이 썼어?', '국민카드로 3만원 옷 샀어'],
   },
   {
@@ -40,6 +40,12 @@ export const CATALOG: CatalogApp[] = [
     read: ['기간별 일정 (반복 일정 포함)'],
     write: ['새 일정 화면 열기 (저장은 캘린더에서)'],
     examples: ['이번 주 일정 알려줘', '내일 오후 3시 치과 약속 잡아줘'],
+  },
+  {
+    id: 'worldbrief', pkg: 'com.hwetj.worldbrief', name: '월드 브리프', tagline: '한국·미국 뉴스를 쉬운 말로', emoji: '🌏', openUrl: 'worldbrief://', needs: '인터넷 (앱 설치는 선택)',
+    read: ['오늘의 핵심·세계 흐름·중요한 소식 (월드 브리프가 올려 둔 공개 데이터)'],
+    write: [],
+    examples: ['오늘 세계 뉴스 알려줘', '요즘 큰 이슈가 뭐야?', '미국 경제 소식만 알려줘'],
   },
   {
     id: 'google', name: '구글 캘린더', tagline: '일정 조회 · 추가 · 수정 · 삭제', emoji: '🗓️', needs: '구글 계정 연결',

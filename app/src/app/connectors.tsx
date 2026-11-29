@@ -10,7 +10,7 @@ import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { fetchManifest, listConnectors, removeConnector, saveConnector, setConnectorEnabled, type StoredConnector } from '@/connectors/registry';
 import { CATALOG, type CatalogApp } from '@/integrations/catalog';
-import { probeApp, probeGoogle } from '@/integrations/status';
+import { probeApp, probeGoogle, probeWorldBrief } from '@/integrations/status';
 import { ago, STATE_LABEL, statusFromError, type AppStatus } from '@/integrations/statusPure';
 
 type Probed = AppStatus & { outdated?: boolean };
@@ -28,7 +28,7 @@ export default function AppsScreen() {
     setStatus((s) => ({ ...s, ...Object.fromEntries(ids.map((i) => [i, 'loading' as const])) }));
     await Promise.all(
       ids.map(async (i) => {
-        const st: Probed = i === 'google' ? ((await probeGoogle()) ? { state: 'ready' } : statusFromError('missing')) : await probeApp(i);
+        const st: Probed = i === 'google' ? ((await probeGoogle()) ? { state: 'ready' } : statusFromError('missing')) : i === 'worldbrief' ? await probeWorldBrief() : await probeApp(i);
         setStatus((s) => ({ ...s, [i]: st }));
       }),
     );
