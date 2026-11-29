@@ -5,6 +5,7 @@ import { Animated, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { takeSentences } from '@/voice/sentencesPure';
 import { toSpeech } from '@/voice/speechText';
 import type { VoiceSettings } from '@/voice/settings';
 import { useVoice } from '@/voice/useVoice';
@@ -18,7 +19,8 @@ type Phase = 'listening' | 'thinking' | 'answer' | 'error';
 export function VoiceOverlay({ visible, onClose, onSubmit, settings }: {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (text: string) => Promise<string | null>;
+  /** onText: 답변 글자가 도착하는 대로 받는 콜백 (첫 문장부터 읽기 위함) */
+  onSubmit: (text: string, onText?: (delta: string) => void) => Promise<string | null>;
   settings: VoiceSettings;
 }) {
   const theme = useTheme();
@@ -48,7 +50,31 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings }: {
   const handleFinal = useCallback(async (text: string) => {
     setHeard(text);
     setPhase('thinking');
-    const a = await onSubmit(text);
+    // 답이 도착하는 대로 첫 문장부터 읽는다. 다 읽으면 (설정에 따라) 다시 듣는다.
+    const st = { buf: '', pending: 0, spoke: false, finished: false };
+    const again = () => {
+      if (liveRef.current && settingsRef.current.relisten) {
+        setPhase('listening');
+        voiceRef.current?.start();
+      }
+    };
+    const speak = (sentence: string) => {
+      if (!settingsRef.current.tts || !liveRef.current) return;
+      st.spoke = true;
+      st.pending++;
+      const done = () => {
+        st.pending--;
+        if (st.finished && st.pending <= 0) again();
+      };
+      Speech.speak(toSpeech(sentence), { language: 'ko-KR', onDone: done, onStopped: done, onError: done });
+    };
+    const onText = (d: string) => {
+      st.buf += d;
+      const { sentences, rest } = takeSentences(st.buf);
+      st.buf = rest;
+      sentences.forEach(speak);
+    };
+    const a = await onSubmit(text, onText);
     if (!liveRef.current) return;
     if (a == null) {
       setAnswer('');
@@ -57,7 +83,11 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings }: {
     }
     setAnswer(a);
     setPhase('answer');
-    speakThenMaybeListen(a);
+    st.finished = true;
+    takeSentences(st.buf, true).sentences.forEach(speak);
+    st.buf = '';
+    if (!st.spoke) speakThenMaybeListen(a); // 스트리밍이 안 됐거나 음성 읽기가 꺼진 경우
+    else if (st.pending <= 0) again();
   }, [onSubmit, speakThenMaybeListen]);
 
   const voice = useVoice(handleFinal);

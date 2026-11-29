@@ -26,6 +26,7 @@ import type { AgentTool, OpenLink } from '@/agent/tool';
 import { builtinTools } from '@/builtin/tools';
 import { RichText } from '@/components/rich-text';
 import { VoiceOverlay } from '@/components/voice-overlay';
+import { takeSentences } from '@/voice/sentencesPure';
 import { toSpeech } from '@/voice/speechText';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -197,7 +198,7 @@ export default function ChatScreen() {
     }
   };
 
-  const send = useCallback(async (text: string): Promise<string | null> => {
+  const send = useCallback(async (text: string, onText?: (delta: string) => void): Promise<string | null> => {
     let answer: string | null = null;
     const imgs = attachRef.current;
     const userText = text.trim() || (imgs.length ? '이 영수증 읽어서 기록해줘' : '');
@@ -226,6 +227,7 @@ export default function ChatScreen() {
         userText,
         images: imgs,
         signal: ctrl.signal,
+        onText,
         tools,
         confirm: askConfirm,
         onActivity: (a) => {
@@ -297,9 +299,23 @@ export default function ChatScreen() {
     if (saidRef.current === text) return;
     saidRef.current = text;
     queueMicrotask(async () => {
-      const a = await send(text);
-      const v = await getVoiceSettings();
-      if (a && v.tts) Speech.speak(toSpeech(a), { language: 'ko-KR' });
+      const ttsOn = (await getVoiceSettings()).tts;
+      let buf = '';
+      let spoke = false;
+      const speak = (sentence: string) => {
+        spoke = true;
+        Speech.speak(toSpeech(sentence), { language: 'ko-KR' });
+      };
+      // 답이 오는 대로 첫 문장부터 읽는다
+      const a = await send(text, ttsOn ? (d) => {
+        buf += d;
+        const r = takeSentences(buf);
+        buf = r.rest;
+        r.sentences.forEach(speak);
+      } : undefined);
+      if (!ttsOn || !a) return;
+      takeSentences(buf, true).sentences.forEach(speak);
+      if (!spoke) speak(a);
     });
   }, [say, send]);
 
@@ -490,7 +506,7 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <VoiceOverlay visible={voiceOpen} onClose={() => setVoiceOpen(false)} onSubmit={(t) => send(t)} settings={voiceSettings} />
+      <VoiceOverlay visible={voiceOpen} onClose={() => setVoiceOpen(false)} onSubmit={(t, onText) => send(t, onText)} settings={voiceSettings} />
     </ThemedView>
   );
 }
