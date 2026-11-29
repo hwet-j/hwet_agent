@@ -77,7 +77,7 @@ jobs:
           {
             echo "각 앱의 최신 빌드를 모았어요. 폰에서 파일을 눌러 설치하고, 이미 설치한 앱은 덮어 설치하면 데이터가 유지돼요."
             echo
-            echo "자동 갱신: 3시간마다. 바로 갱신하려면 Actions > All apps latest APK > Run workflow."
+            echo "자동 갱신은 보장되지 않아요(GitHub 예약 실행이 동작하지 않을 수 있음). 최신으로 받으려면 Actions > All apps latest APK > Run workflow."
             echo
             cat notes.txt
             echo
