@@ -11,6 +11,7 @@ import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
 import { getPolicy, openFullScreenSettings, savePolicy, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
+import { WakeTest } from '@/components/wake-test';
 import { ago } from '@/integrations/statusPure';
 import { DEFAULT_POLICY, hourLabel, type WakePolicy } from '@/wakeword/policyPure';
 import { getVoiceSettings, setVoiceSetting, type VoiceSettings } from '@/voice/settings';
@@ -276,6 +277,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
             ) : null}
+            {wakeSupported() ? <WakeTest enabled={wake} /> : null}
             {wake && diag ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {`상태: ${diag.running ? (diag.listening ? '듣는 중' : '쉬는 중') : '꺼져 있음 (앱을 한 번 열면 다시 켜져요)'} · 마지막 감지: ${diag.lastHeard ? ago(diag.lastHeard) : '아직 없음'}`}

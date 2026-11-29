@@ -99,3 +99,24 @@ export const openFullScreenSettings = () => {
     /* 설정 화면을 못 열면 사용자가 직접 찾아야 한다 */
   }
 };
+
+export type WakeProbe = { level: number; lastHeard: number; testText: string; testAt: number; error: string };
+
+/** 호출 테스트 화면이 0.3초마다 읽는 값 */
+export function wakeProbe(): WakeProbe | null {
+  if (!wakeSupported()) return null;
+  try {
+    const r = WakeWordNative!.testResult();
+    return { level: WakeWordNative!.level(), lastHeard: WakeWordNative!.lastHeard(), testText: r.text, testAt: r.at, error: WakeWordNative!.lastError() };
+  } catch {
+    return null;
+  }
+}
+
+export const setWakeTest = (on: boolean) => {
+  try {
+    WakeWordNative?.setTest(on);
+  } catch {
+    /* 구버전 네이티브면 무시 */
+  }
+};

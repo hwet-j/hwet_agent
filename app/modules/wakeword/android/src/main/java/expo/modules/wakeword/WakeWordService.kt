@@ -48,6 +48,12 @@ class WakeWordService : Service() {
     @Volatile var running = false
     /** 실제로 마이크를 듣는 중인지 (쉬는 중이면 false) */
     @Volatile var listening = false
+    /** 테스트용: 마이크 입력 크기(0~1), 테스트 모드 여부, 마지막으로 인식한 말과 시각, 마지막 오류 */
+    @Volatile var level = 0f
+    @Volatile var testMode = false
+    @Volatile var testText = ""
+    @Volatile var testAt = 0L
+    @Volatile var lastError = ""
     private const val TAG = "WakeWord"
     private const val CH_LISTEN = "wakeword_listen"
     private const val CH_HEARD = "wakeword_heard"
@@ -206,6 +212,9 @@ class WakeWordService : Service() {
         val r = rec ?: continue
         val n = r.read(buf, 0, buf.size)
         if (n <= 0) { Thread.sleep(50); continue }
+        var peak = 0
+        for (i in 0 until n) { val a = kotlin.math.abs(buf[i].toInt()); if (a > peak) peak = a }
+        level = peak / 32768f
         val f = FloatArray(n) { buf[it] / 32768f }
         stream.acceptWaveform(f, 16000)
         while (kws.isReady(stream)) kws.decode(stream)
@@ -225,6 +234,7 @@ class WakeWordService : Service() {
       // 서비스 종료
     } catch (e: Throwable) {
       Log.e(TAG, "호출어 대기 실패", e)
+      lastError = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(200)
     } finally {
       try { rec?.stop() } catch (_: Throwable) {}
       try { rec?.release() } catch (_: Throwable) {}
@@ -279,6 +289,12 @@ class WakeWordService : Service() {
     }
     latch.await(20, TimeUnit.SECONDS)
     val said = text?.trim().orEmpty()
+    if (testMode) {
+      // 테스트 중에는 앱을 열지 않고 인식된 말만 화면에 보여 준다
+      testText = said
+      testAt = System.currentTimeMillis()
+      return
+    }
     if (said.isNotEmpty()) onHeard(said) else onMissed()
   }
 
