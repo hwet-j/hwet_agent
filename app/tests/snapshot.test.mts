@@ -73,3 +73,16 @@ test('캘린더: 많으면 150건으로 자름', () => {
   assert.equal(r.data.events.length, 150);
   assert.equal(r.data.truncated, true);
 });
+
+test('수리·하자: 스냅샷에서 상태별로 거른다 (op:query 결과와 같은 모양, 없으면 업데이트 안내)', () => {
+  const items = [{ title: '누수', status: 'req' }, { title: '등', status: 'sched' }, { title: '도배', status: 'done' }];
+  const s = { v: 1, app: 'leaselog', ts: NOW, data: { repairs: items } } as unknown as Snapshot;
+  assert.deepEqual((pickLeaselog(s, { what: 'repairs' }, NOW) as any).data.map((x: any) => x.title), ['누수', '등', '도배']);
+  assert.deepEqual((pickLeaselog(s, { what: 'repairs', status: 'open' }, NOW) as any).data.map((x: any) => x.title), ['누수', '등']);
+  assert.deepEqual((pickLeaselog(s, { what: 'repairs', status: 'done' }, NOW) as any).data.map((x: any) => x.title), ['도배']);
+  const t = { v: 1, app: 'leaselog', ts: NOW, data: { repairs: { items, truncated: true } } } as unknown as Snapshot;
+  assert.deepEqual((pickLeaselog(t, { what: 'repairs', status: 'done' }, NOW) as any).data, { items: [items[2]], truncated: true });
+  const none = pickLeaselog({ v: 1, app: 'leaselog', ts: NOW, data: {} } as unknown as Snapshot, { what: 'repairs' }, NOW);
+  assert.equal(none.ok, false);
+  assert.match((none as any).detail, /1\.10\.0/);
+});

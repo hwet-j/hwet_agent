@@ -31,7 +31,7 @@ export type Picked = { ok: true; data: unknown; asOf: string; stale: boolean; no
 
 const freshness = (snap: Snapshot, now: number) => ({ asOf: localIso(snap.ts), stale: now - snap.ts > STALE_MS });
 
-export function pickLeaselog(snap: Snapshot, input: { what?: unknown; year?: unknown; month?: unknown }, now: number = Date.now()): Picked {
+export function pickLeaselog(snap: Snapshot, input: { what?: unknown; year?: unknown; month?: unknown; status?: unknown }, now: number = Date.now()): Picked {
   const d = snap.data ?? {};
   const f = freshness(snap, now);
   const today = new Date(now);
@@ -41,6 +41,17 @@ export function pickLeaselog(snap: Snapshot, input: { what?: unknown; year?: unk
     case 'rooms':
     case 'tenants':
       return d[input.what as string] != null ? { ok: true, data: d[input.what as string], ...f } : { ok: false, reason: 'missing', detail: `${input.what} 가 스냅샷에 없어요` };
+    case 'repairs': {
+      const v = d.repairs;
+      if (v == null) return { ok: false, reason: 'missing', detail: '수리·하자가 스냅샷에 없어요 (LeaseLog 를 1.10.0 이상으로 업데이트하고 한 번 실행해 주세요)' };
+      // 스냅샷에는 전체가 들어 있고, 상태(open|done|all)는 여기서 거른다 (op:query 와 같은 결과)
+      const status = typeof input.status === 'string' ? input.status : 'all';
+      const isOpen = (x: any) => x?.status === 'req' || x?.status === 'sched';
+      const keep = (x: any) => (status === 'open' ? isOpen(x) : status === 'done' ? x?.status === 'done' : true);
+      const items: any[] = Array.isArray(v) ? v : Array.isArray((v as any).items) ? (v as any).items : [];
+      const filtered = items.filter(keep);
+      return { ok: true, data: !Array.isArray(v) && (v as any).truncated ? { items: filtered, truncated: true } : filtered, ...f };
+    }
     case 'income': {
       const year = typeof input.year === 'number' ? input.year : today.getFullYear();
       const v = d.income?.[String(year)];

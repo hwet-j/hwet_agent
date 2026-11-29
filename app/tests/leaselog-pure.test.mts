@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildLeaselogLink, buildPaymentRequest, buildTenantRequest } from '../src/integrations/leaselog/pure.ts';
+import { buildLeaselogLink, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, buildTenantRequest, screenForQuery } from '../src/integrations/leaselog/pure.ts';
 
 const decode = (url: string) => {
   assert.ok(url.startsWith('rentmanager://assistant?cmd='));
@@ -84,7 +84,6 @@ test('링크: 요청 크기 제한(8000자, LeaseLog 쪽 한도) 안에 들어�
   assert.ok(decodeURIComponent(url.split('cmd=')[1]).length < 8000);
 });
 
-import { buildShowRequest } from '../src/integrations/leaselog/pure.ts';
 
 test('화면 열기 요청: 필드 매핑(month → ym), 선택값 생략', () => {
   assert.deepEqual(buildShowRequest({ screen: 'income', month: '2026-10' }), { screen: 'income', ym: '2026-10' });
@@ -111,4 +110,25 @@ test('링크: show 요청은 v/id/ts/op 와 함께 인코딩된다', () => {
   assert.equal(c.screen, 'income');
   assert.equal(c.ym, '2026-10');
   assert.equal(c.v, 1);
+});
+
+test('수리·하자 등록 요청: 필드 매핑, 분류·긴급 검증, 제목 필수', () => {
+  assert.deepEqual(buildRepairRequest({ title: ' 욕실 누수 ', room: '101호', kind: '누수', memo: '천장', urgent: true, extra: 'x' }), { title: '욕실 누수', room: '101호', kind: '누수', memo: '천장', urgent: true });
+  assert.deepEqual(buildRepairRequest({ title: '현관 등', building: '행복빌라' }), { title: '현관 등', building: '행복빌라' });
+  assert.deepEqual(buildRepairRequest({ title: '문', urgent: false }), { title: '문' });
+  assert.throws(() => buildRepairRequest({ room: '101' }), /title/);
+  assert.throws(() => buildRepairRequest({ title: 'x', kind: '이상한분류' }), /kind/);
+  assert.throws(() => buildRepairRequest({ title: 'x', urgent: 'yes' }), /urgent/);
+  const link = decode(buildLeaselogLink('register_repair', { title: '보일러', room: '201' }, 1000, () => 0.5));
+  assert.deepEqual({ v: link.v, op: link.op, title: link.title, room: link.room }, { v: 1, op: 'register_repair', title: '보일러', room: '201' });
+});
+
+test('수리·하자 조회/화면 열기: 상태 필터 검증과 화면 연결', () => {
+  assert.deepEqual(buildQueryRequest({ what: 'repairs', status: 'open' }), { what: 'repairs', status: 'open' });
+  assert.deepEqual(buildQueryRequest({ what: 'repairs' }), { what: 'repairs' });
+  assert.throws(() => buildQueryRequest({ what: 'repairs', status: 'zzz' }), /status/);
+  assert.deepEqual(buildShowRequest({ screen: 'repairs', status: 'done' }), { screen: 'repairs', status: 'done' });
+  assert.throws(() => buildShowRequest({ screen: 'repairs', status: 'x' }), /status/);
+  assert.deepEqual(screenForQuery({ what: 'repairs', status: 'open' }), { screen: 'repairs', status: 'open' });
+  assert.deepEqual(screenForQuery({ what: 'repairs' }), { screen: 'repairs' });
 });
