@@ -1,0 +1,11 @@
+import { requireOptionalNativeModule } from 'expo';
+
+type Native = {
+  isSupported(): boolean;
+  isRunning(): boolean;
+  start(threshold: number): void;
+  stop(): void;
+};
+
+/** 네이티브 모듈이 없는 환경(웹, 테스트)에서는 null */
+export const WakeWordNative = requireOptionalNativeModule<Native>('WakeWord');

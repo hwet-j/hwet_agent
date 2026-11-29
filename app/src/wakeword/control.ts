@@ -1,0 +1,49 @@
+import { PermissionsAndroid, Platform } from 'react-native';
+
+import { WakeWordNative } from '../../modules/wakeword';
+import { kvGet, kvSet } from '@/core/db';
+
+const KEY = 'wakeword_on';
+export const WAKE_PHRASE = 'Hey Puppet';
+
+/** 이 기기·빌드에서 호출어를 쓸 수 있는지 (네이티브 라이브러리가 들어 있어야 한다) */
+export const wakeSupported = (): boolean => Platform.OS === 'android' && !!WakeWordNative && WakeWordNative.isSupported();
+
+export async function isWakeEnabled(): Promise<boolean> {
+  return (await kvGet(KEY)) === '1';
+}
+
+async function ensurePermissions(): Promise<boolean> {
+  const mic = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+  if (mic !== PermissionsAndroid.RESULTS.GRANTED) return false;
+  // 알림 권한이 없으면 foreground 서비스 알림이 안 보일 수 있어 함께 요청한다 (거부해도 대기는 동작)
+  if (Number(Platform.Version) >= 33) {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
+  }
+  return true;
+}
+
+/** 켜기/끄기. 켜는 데 실패하면(권한 거부·미지원) false 를 돌려주고 저장하지 않는다 */
+export async function setWakeEnabled(on: boolean): Promise<boolean> {
+  if (!wakeSupported()) return false;
+  if (!on) {
+    WakeWordNative!.stop();
+    await kvSet(KEY, '0');
+    return true;
+  }
+  if (!(await ensurePermissions())) return false;
+  WakeWordNative!.start(0.25);
+  await kvSet(KEY, '1');
+  return true;
+}
+
+/** 앱을 열 때: 켜 둔 상태인데 서비스가 꺼져 있으면(재부팅·강제 종료 뒤) 다시 시작한다 */
+export async function resumeWakeWord(): Promise<void> {
+  try {
+    if (!wakeSupported() || !(await isWakeEnabled()) || WakeWordNative!.isRunning()) return;
+    const mic = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    if (mic) WakeWordNative!.start(0.25);
+  } catch {
+    /* 호출어는 부가 기능이라 실패해도 앱은 계속 쓴다 */
+  }
+}

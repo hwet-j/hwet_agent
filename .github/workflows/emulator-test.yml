@@ -26,6 +26,10 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
+      - name: 호출어 네이티브 라이브러리 받기 (sherpa-onnx)
+        working-directory: app
+        run: ./scripts/fetch-sherpa.sh
+
       - name: Generate native Android project (CNG)
         env:
           EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}

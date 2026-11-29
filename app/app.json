@@ -50,7 +50,7 @@
         "expo-build-properties",
         {
           "android": {
-            "extraProguardRules": "-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.startup.InitializationProvider { *; }\n-keep class * implements androidx.startup.Initializer { <init>(); }"
+            "extraProguardRules": "-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.** { *; }\n-keep class androidx.startup.InitializationProvider { *; }\n-keep class * implements androidx.startup.Initializer { <init>(); }\n-keep class com.k2fsa.sherpa.onnx.** { *; }"
           }
         }
       ]
