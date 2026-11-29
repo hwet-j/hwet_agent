@@ -151,7 +151,7 @@ export default function SettingsScreen() {
             <Field value={model} onChangeText={setModelText} onEndEditing={() => setModel(model)} />
           </Section>
 
-          <Section
+          <Section collapsible defaultOpen={false}
             title="연동 앱 정보 읽기"
             hint={`'이번 달 미납', '이번 주 일정'처럼 물으면 LeaseLog·캘린더 앱의 정보를 읽어 와요. 읽은 내용은 답변을 만들기 위해 Claude(Anthropic)로 전송돼요. LeaseLog 는 전화번호·주민번호·계좌·메모를 보내지 않고, 캘린더 앱은 일정 메모·참석자를 보내지 않아요. 읽기만 하며 데이터를 바꾸지 않아요. (LeaseLog 1.7.0 이상 필요)`}
           >
@@ -160,7 +160,7 @@ export default function SettingsScreen() {
             </ThemedText>
           </Section>
 
-          <Section
+          <Section collapsible defaultOpen={false}
             title="구글 캘린더 (선택)"
             hint={
               gConnected
@@ -185,7 +185,7 @@ export default function SettingsScreen() {
             )}
           </Section>
 
-          <Section
+          <Section collapsible defaultOpen={false}
             title="가계부 (FlowLedger)"
             hint="가계부 기록·수정은 기본적으로 저장 전에 한 번 확인을 받아요. 켜면 확인 없이 바로 저장하고, 잘못 기록해도 '방금 거 취소해줘'로 되돌릴 수 있어요. 삭제는 항상 확인해요."
           >
@@ -201,7 +201,7 @@ export default function SettingsScreen() {
             </View>
           </Section>
 
-          <Section title="기억" hint={'"기억해 줘"라고 말하면 비서가 알아 두고 다음 대화부터 반영해요. 비밀번호·카드번호 같은 민감한 정보는 저장하지 않아요. 여기서 보고 지울 수 있어요.'}>
+          <Section collapsible defaultOpen={false} title="기억" hint={'"기억해 줘"라고 말하면 비서가 알아 두고 다음 대화부터 반영해요. 비밀번호·카드번호 같은 민감한 정보는 저장하지 않아요. 여기서 보고 지울 수 있어요.'}>
             {mems.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary">{'아직 기억하는 게 없어요. 예: "내 차는 아반떼야, 기억해 줘"'}</ThemedText>
             ) : (
@@ -238,7 +238,7 @@ export default function SettingsScreen() {
             ) : null}
           </Section>
 
-          <Section
+          <Section collapsible defaultOpen={false}
             title="인터넷 검색"
             hint="날씨·뉴스·환율·영업시간처럼 최신 정보가 필요한 질문에만 검색해서 답해요. 검색 1회당 약 14원(Claude API 요금)이 들고, 검색어에는 일정·가계부 같은 개인 내용을 넣지 않아요. 계정에서 검색이 꺼져 있으면 자동으로 검색 없이 답해요."
           >
@@ -254,7 +254,7 @@ export default function SettingsScreen() {
             </View>
           </Section>
 
-          <Section title="답변 길이" hint={`켜면 핵심만 한두 문장으로 짧게 답하고, 더 필요하면 자세히 알려 달라고 말하면 길게 답해요.`}>
+          <Section collapsible defaultOpen={false} title="답변 길이" hint={`켜면 핵심만 한두 문장으로 짧게 답하고, 더 필요하면 자세히 알려 달라고 말하면 길게 답해요.`}>
             <View style={styles.row}>
               <ThemedText style={styles.flex}>간략하게 답하기</ThemedText>
               <Switch
@@ -292,7 +292,7 @@ export default function SettingsScreen() {
             </ThemedText>
           </Section>
 
-          <Section
+          <Section collapsible
             title={`호출어 (${WAKE_PHRASE})`}
             hint={`켜 두면 "${WAKE_PHRASE}"라고 부를 때 비서가 열리고 바로 듣기 시작해요. 그다음 요청은 한국어로 말하면 돼요. 호출어는 기기 안의 작은 모델이 듣기만 하고 소리를 저장하거나 보내지 않아요.`}
           >
@@ -369,11 +369,11 @@ export default function SettingsScreen() {
             </ThemedText>
           </Section>
 
-          <Section title="자동화" hint="요약 알림·놓친 복약·만기 일정·새 버전 알림은 아래쪽 '자동화' 탭으로 옮겼어요.">
+          <Section collapsible defaultOpen={false} title="자동화" hint="요약 알림·놓친 복약·만기 일정·새 버전 알림은 아래쪽 '자동화' 탭으로 옮겼어요.">
             <ThemedText type="small" themeColor="textSecondary">하단 탭의 「자동화」에서 켜고 끌 수 있어요.</ThemedText>
           </Section>
 
-          <Section title="아침 브리핑 (선택)" hint="켜면 매일 정한 시각에 알림이 오고, 알림을 누르면 비서가 오늘 할 일과 메모를 정리해 줘요.">
+          <Section collapsible defaultOpen={false} title="아침 브리핑 (선택)" hint="켜면 매일 정한 시각에 알림이 오고, 알림을 누르면 비서가 오늘 할 일과 메모를 정리해 줘요.">
             <View style={styles.row}>
               <ThemedText style={styles.flex}>브리핑 알림 받기</ThemedText>
               <Switch value={brEnabled} onValueChange={saveBriefing} />

@@ -34,3 +34,9 @@ async function probeProvider(id: 'leaselog' | 'calendar' | 'flowledger' | 'routi
 }
 
 export const probeGoogle = isGoogleConnected;
+
+/** 월드 브리프는 공개 데이터를 인터넷으로 읽으므로 앱이 없어도 쓸 수 있다. 설치돼 있으면 버전만 보여 준다 */
+export async function probeWorldBrief(): Promise<AppStatus> {
+  const v = await getAppVersion('com.hwetj.worldbrief');
+  return v ? { state: 'ready', version: v.name } : { state: 'ready' };
+}

@@ -12,7 +12,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class AssistantBridgeModule : Module() {
   private val allowed = setOf("com.rentmanager.app.assistant", "com.hwetj.calendar.assistant", "com.hwetj.flowledger.assistant", "com.hwetj.routinelog.assistant")
 
-  private val allowedPackages = setOf("com.rentmanager.app", "com.hwetj.calendar", "com.hwetj.flowledger", "com.hwetj.routinelog")
+  private val allowedPackages = setOf("com.rentmanager.app", "com.hwetj.calendar", "com.hwetj.flowledger", "com.hwetj.routinelog", "com.hwetj.worldbrief")
 
   override fun definition() = ModuleDefinition {
     Name("AssistantBridge")
