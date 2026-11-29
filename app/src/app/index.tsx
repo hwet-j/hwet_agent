@@ -1,6 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import * as Notifications from 'expo-notifications';
-import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,7 +25,6 @@ import type { AgentTool, OpenLink } from '@/agent/tool';
 import { builtinTools } from '@/builtin/tools';
 import { RichText } from '@/components/rich-text';
 import { VoiceOverlay } from '@/components/voice-overlay';
-import { toSpeech } from '@/voice/speechText';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { logActivity } from '@/core/activity';
@@ -34,7 +32,7 @@ import { pickPhoto, takePhoto, type Attachment } from '@/core/image';
 import { getVoiceSettings, type VoiceSettings } from '@/voice/settings';
 import { BRIEFING_PROMPT } from '@/core/briefing';
 import { RELEASES_PAGE } from '@/automation/update';
-import { getApiKey, getBriefReply, getModel } from '@/core/settings';
+import { getApiKey, getBriefReply, getModel, getWebSearch } from '@/core/settings';
 import { loadConnectorTools } from '@/connectors/registry';
 import { allIntegrationTools, integrationTools } from '@/integrations';
 import { buildCalendarShowLink } from '@/integrations/calendar/pure';
@@ -75,6 +73,10 @@ function toItems(history: History): Item[] {
     if (m.role !== 'assistant') return;
     (m.content as Anthropic.ContentBlockParam[]).forEach((b, j) => {
       if (b.type === 'text' && b.text.trim()) items.push({ key: `${i}-${j}`, kind: 'assistant', text: b.text });
+      if (b.type === 'server_tool_use') {
+        const q = String(((b.input ?? {}) as { query?: unknown }).query ?? '').slice(0, 60);
+        items.push({ key: `${i}-${j}`, kind: 'tool', tool: 'web_search', failed: false, text: `인터넷 검색: ${q}`, icon: '🌐' });
+      }
       if (b.type === 'tool_use') {
         const t = META.get(b.name);
         const input = (b.input ?? {}) as Record<string, unknown>;
@@ -139,6 +141,8 @@ export default function ChatScreen() {
   const attachRef = useRef<Attachment[]>([]);
   const { q, listen, say } = useLocalSearchParams<{ q?: string; listen?: string; say?: string }>();
   const [voiceOpen, setVoiceOpen] = useState(false);
+  /** 호출어로 받은 답을 읽은 뒤 이어서 듣는 중 (조용하면 자동으로 닫힘) */
+  const [followUp, setFollowUp] = useState(false);
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const historyRef = useRef<History>([]);
   const busyRef = useRef(false);
@@ -197,7 +201,7 @@ export default function ChatScreen() {
     }
   };
 
-  const send = useCallback(async (text: string): Promise<string | null> => {
+  const send = useCallback(async (text: string, onText?: (delta: string) => void): Promise<string | null> => {
     let answer: string | null = null;
     const imgs = attachRef.current;
     const userText = text.trim() || (imgs.length ? '이 영수증 읽어서 기록해줘' : '');
@@ -226,6 +230,8 @@ export default function ChatScreen() {
         userText,
         images: imgs,
         signal: ctrl.signal,
+        onText,
+        webSearch: await getWebSearch(),
         tools,
         confirm: askConfirm,
         onActivity: (a) => {
@@ -288,20 +294,21 @@ export default function ChatScreen() {
     }
   }, [lastResponse, send]);
 
-  // 호출어("Hey Puppet")로 듣고 온 말: 바로 비서에게 보내고, 설정에 따라 답을 소리로 읽어 준다
+  // 호출어("Hey Puppet")로 듣고 온 말: 채팅이 아니라 음성 화면을 열어 바로 답하고 목소리로 읽어 준다
   const saidRef = useRef('');
+  const [wakeSay, setWakeSay] = useState('');
   useEffect(() => {
     if (typeof say !== 'string' || !say.trim()) return;
     const text = say.trim();
     router.setParams({ say: '' });
     if (saidRef.current === text) return;
     saidRef.current = text;
-    queueMicrotask(async () => {
-      const a = await send(text);
-      const v = await getVoiceSettings();
-      if (a && v.tts) Speech.speak(toSpeech(a), { language: 'ko-KR' });
+    queueMicrotask(() => {
+      setWakeSay(text);
+      setFollowUp(true);
+      setVoiceOpen(true);
     });
-  }, [say, send]);
+  }, [say]);
 
   const items = useMemo(() => toItems(history), [history]);
   const listRef = useRef<FlatList<Item>>(null);
@@ -490,7 +497,7 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <VoiceOverlay visible={voiceOpen} onClose={() => setVoiceOpen(false)} onSubmit={(t) => send(t)} settings={voiceSettings} />
+      <VoiceOverlay visible={voiceOpen} closeOnSilence={followUp} autoText={wakeSay} onClose={() => { setVoiceOpen(false); setFollowUp(false); setWakeSay(''); saidRef.current = ''; }} onSubmit={(t, onText) => send(t, onText)} settings={wakeSay ? { ...voiceSettings, tts: true } : voiceSettings} />
     </ThemedView>
   );
 }

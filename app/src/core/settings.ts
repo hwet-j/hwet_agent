@@ -42,3 +42,9 @@ export async function getBriefReply(): Promise<boolean> {
   return (await kvGet('reply_brief')) !== '0';
 }
 export const setBriefReply = (v: boolean) => kvSet('reply_brief', v ? '1' : '0');
+
+/** 인터넷 검색(최신 정보 질문에만 사용, 검색 1회당 약 14원). 기본 켜짐 */
+export async function getWebSearch(): Promise<boolean> {
+  return (await kvGet('web_search')) !== '0';
+}
+export const setWebSearch = (v: boolean) => kvSet('web_search', v ? '1' : '0');

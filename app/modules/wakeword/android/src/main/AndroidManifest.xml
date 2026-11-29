@@ -12,6 +12,15 @@
     <!-- 호출어로 비서를 열 때 잠금화면 위에 바로 뜨고 화면을 켜도록 앱의 메인 화면에 속성을 덧붙인다 -->
     <activity android:name="com.hwetj.assistant.MainActivity" android:showWhenLocked="true" android:turnScreenOn="true" />
     <!-- "Hey Puppet" 호출어를 기기 안에서만 듣는 서비스. 사용자가 설정에서 켠 동안에만 실행된다 -->
+    <!-- 호출어가 들리면 잠금화면 위에 켜져서 "듣고 있어요"를 보여 주는 화면 -->
+    <activity
+      android:name=".WakeListenActivity"
+      android:exported="false"
+      android:showWhenLocked="true"
+      android:turnScreenOn="true"
+      android:excludeFromRecents="true"
+      android:launchMode="singleInstance"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     <service
       android:name=".WakeWordService"
       android:exported="false"

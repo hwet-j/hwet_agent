@@ -4,7 +4,9 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { getDb } from '@/core/db';
+import { forgetMemories, loadMemories, rememberText } from '@/agent/memory';
 import type { AgentTool } from '@/agent/tool';
+import { describeRepeat, parseRepeat, repeatTrigger } from './reminderPure';
 
 const str = (v: unknown, field: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new Error(`${field} 는 비어 있지 않은 문자열이어야 합니다`);
@@ -17,6 +19,41 @@ const int = (v: unknown, field: string): number => {
 };
 
 export const builtinTools: AgentTool[] = [
+  {
+    name: 'remember',
+    label: '기억하기',
+    describe: (i) => `기억: ${i.text}`,
+    description: '사용자에 대해 오래 쓸 사실(이름·가족·선호·습관 등)을 한 문장으로 기억해 둔다. 이후 모든 대화에 반영된다. 비밀번호·주민번호·카드/계좌번호는 저장하지 않는다.',
+    needsConfirm: false,
+    inputSchema: { type: 'object', properties: { text: { type: 'string', description: '기억할 내용 한 문장 (200자 이하)' } }, required: ['text'] },
+    async run(input) {
+      const list = await rememberText(str(input.text, 'text'));
+      return { saved: true, count: list.length };
+    },
+  },
+  {
+    name: 'forget',
+    label: '기억 지우기',
+    describe: (i) => `기억 지우기: ${i.query}`,
+    description: '기억해 둔 것 중 query 가 들어 있는 항목을 지운다.',
+    needsConfirm: false,
+    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    async run(input) {
+      const removed = await forgetMemories({ query: str(input.query, 'query') });
+      return { removed: removed.map((m) => m.text) };
+    },
+  },
+  {
+    name: 'list_memories',
+    label: '기억 목록',
+    readOnly: true,
+    description: '지금 기억하고 있는 것들을 보여 준다.',
+    needsConfirm: false,
+    inputSchema: { type: 'object', properties: {} },
+    async run() {
+      return (await loadMemories()).map((m) => ({ id: m.id, text: m.text }));
+    },
+  },
   {
     name: 'add_task',
     label: '할 일 추가',
@@ -188,11 +225,11 @@ export const builtinTools: AgentTool[] = [
     name: 'set_reminder',
     label: '알림 예약',
     describe: (i) => `알림 예약: ${i.message} (${i.at})`,
-    description: '지정한 시각에 이 기기에 알림을 띄운다. at 은 ISO 8601 이며 시간대 표시가 없으면 기기 현지 시각(예: 2026-11-27T15:00). 반드시 미래 시각이어야 한다. 일정·할 일 자체가 아니라 "그 시간에 알려줘"일 때 쓴다.',
+    description: '지정한 시각에 이 기기에 알림을 띄운다. repeat 가 daily 면 매일, weekly 면 매주 같은 시각(요일)에 반복한다("매일 아침 9시에 약 먹으라고 알려줘"). at 은 첫 알림 시각 ISO 8601 이며 시간대 표시가 없으면 기기 현지 시각(예: 2026-11-27T15:00). 반드시 미래 시각이어야 한다. 일정·할 일 자체가 아니라 "그 시간에 알려줘"일 때 쓴다.',
     needsConfirm: false,
     inputSchema: {
       type: 'object',
-      properties: { message: { type: 'string', description: '알림에 보일 내용' }, at: { type: 'string', description: '알림 시각 ISO 8601' } },
+      properties: { message: { type: 'string', description: '알림에 보일 내용' }, at: { type: 'string', description: '알림 시각 ISO 8601' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekly'], description: '반복 (기본 none)' } },
       required: ['message', 'at'],
     },
     async run(input) {
@@ -204,11 +241,17 @@ export const builtinTools: AgentTool[] = [
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('reminder', { name: '알림', importance: AndroidImportance.HIGH });
       }
+      const rep = repeatTrigger(at, parseRepeat(input.repeat));
+      const T = Notifications.SchedulableTriggerInputTypes;
+      const trigger =
+        rep?.kind === 'daily' ? { type: T.DAILY, hour: rep.hour, minute: rep.minute, channelId: 'reminder' }
+        : rep?.kind === 'weekly' ? { type: T.WEEKLY, weekday: rep.weekday, hour: rep.hour, minute: rep.minute, channelId: 'reminder' }
+        : { type: T.DATE, date: at, channelId: 'reminder' };
       const id = await Notifications.scheduleNotificationAsync({
         content: { title: '비서 알림', body: message, data: { type: 'reminder' } },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: 'reminder' },
+        trigger: trigger as Notifications.NotificationTriggerInput,
       });
-      return { id, at: at.toISOString() };
+      return { id, at: at.toISOString(), repeat: rep?.kind ?? 'none' };
     },
   },
   {
@@ -225,7 +268,7 @@ export const builtinTools: AgentTool[] = [
         .map((n) => {
           const t = n.trigger as { value?: number; date?: number } | null;
           const ms = t?.value ?? t?.date;
-          return { id: n.identifier, message: n.content.body, at: typeof ms === 'number' ? new Date(ms).toISOString() : null };
+          return { id: n.identifier, message: n.content.body, at: typeof ms === 'number' ? new Date(ms).toISOString() : null, repeat: describeRepeat(n.trigger) };
         });
     },
   },

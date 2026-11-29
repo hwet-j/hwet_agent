@@ -7,6 +7,8 @@ import { Button, Field, Section } from '@/components/ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { clearMemories, forgetMemories, loadMemories } from '@/agent/memory';
+import type { Memory } from '@/agent/memoryPure';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
@@ -28,6 +30,8 @@ import {
   setModel,
   getBriefReply,
   setBriefReply,
+  getWebSearch,
+  setWebSearch,
 } from '@/core/settings';
 
 const clamp = (v: string, max: number) => Math.min(max, Math.max(0, parseInt(v, 10) || 0));
@@ -43,7 +47,9 @@ export default function SettingsScreen() {
   const [gEmail, setGEmail] = useState<string | null>(null);
   const [autoRecord, setAutoRecord] = useState(false);
   const [brief, setBrief] = useState(true);
+  const [web, setWeb] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
+  const [mems, setMems] = useState<Memory[]>([]);
   const [wake, setWake] = useState(false);
   const [policy, setPolicy] = useState<WakePolicy>(DEFAULT_POLICY);
   const [sens, setSens] = useState<Sensitivity>('mid');
@@ -56,6 +62,8 @@ export default function SettingsScreen() {
   const [diag, setDiag] = useState<WakeDiag | null>(() => wakeDiag());
   useEffect(() => {
     isWakeEnabled().then(setWake);
+    loadMemories().then(setMems);
+    getWebSearch().then(setWeb);
     getPolicy().then(setPolicy);
     getSensitivity().then(setSens);
     // 권한 설정 화면에서 돌아오면 상태를 다시 읽는다
@@ -188,6 +196,59 @@ export default function SettingsScreen() {
                 onValueChange={async (v) => {
                   setAutoRecord(v);
                   await kvSet('flowledger_auto', v ? '1' : '0');
+                }}
+              />
+            </View>
+          </Section>
+
+          <Section title="기억" hint={'"기억해 줘"라고 말하면 비서가 알아 두고 다음 대화부터 반영해요. 비밀번호·카드번호 같은 민감한 정보는 저장하지 않아요. 여기서 보고 지울 수 있어요.'}>
+            {mems.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary">{'아직 기억하는 게 없어요. 예: "내 차는 아반떼야, 기억해 줘"'}</ThemedText>
+            ) : (
+              mems.map((m) => (
+                <View key={m.id} style={styles.row}>
+                  <ThemedText style={styles.flex}>{m.text}</ThemedText>
+                  <Button
+                    title="지우기"
+                    onPress={async () => {
+                      await forgetMemories({ id: m.id });
+                      setMems(await loadMemories());
+                    }}
+                  />
+                </View>
+              ))
+            )}
+            {mems.length > 0 ? (
+              <Button
+                title="모두 지우기"
+                onPress={() =>
+                  Alert.alert('기억을 모두 지울까요?', `${mems.length}개를 지워요.`, [
+                    { text: '취소', style: 'cancel' },
+                    {
+                      text: '지우기',
+                      style: 'destructive',
+                      onPress: async () => {
+                        await clearMemories();
+                        setMems([]);
+                      },
+                    },
+                  ])
+                }
+              />
+            ) : null}
+          </Section>
+
+          <Section
+            title="인터넷 검색"
+            hint="날씨·뉴스·환율·영업시간처럼 최신 정보가 필요한 질문에만 검색해서 답해요. 검색 1회당 약 14원(Claude API 요금)이 들고, 검색어에는 일정·가계부 같은 개인 내용을 넣지 않아요. 계정에서 검색이 꺼져 있으면 자동으로 검색 없이 답해요."
+          >
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>최신 정보는 인터넷에서 찾기</ThemedText>
+              <Switch
+                value={web}
+                onValueChange={async (v) => {
+                  setWeb(v);
+                  await setWebSearch(v);
                 }}
               />
             </View>
