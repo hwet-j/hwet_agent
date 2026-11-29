@@ -2,8 +2,10 @@ import { PermissionsAndroid, Platform } from 'react-native';
 
 import { WakeWordNative } from '../../modules/wakeword';
 import { kvGet, kvSet } from '@/core/db';
+import { parsePolicy, type WakePolicy } from './policyPure';
 
 const KEY = 'wakeword_on';
+const POLICY_KEY = 'wakeword_policy';
 export const WAKE_PHRASE = 'Hey Puppet';
 
 /** 이 기기·빌드에서 호출어를 쓸 수 있는지 (네이티브 라이브러리가 들어 있어야 한다) */
@@ -23,6 +25,24 @@ async function ensurePermissions(): Promise<boolean> {
   return true;
 }
 
+export async function getPolicy(): Promise<WakePolicy> {
+  return parsePolicy(await kvGet(POLICY_KEY));
+}
+
+/** 쉬는 조건을 저장하고 서비스에 알린다 (서비스는 5초마다 이 값을 읽어 듣기/쉬기를 바꾼다) */
+export async function savePolicy(p: WakePolicy): Promise<void> {
+  await kvSet(POLICY_KEY, JSON.stringify(p));
+  applyPolicy(p);
+}
+
+function applyPolicy(p: WakePolicy): void {
+  try {
+    WakeWordNative?.setPolicy(p.chargingOnly, p.quiet, p.quietStart, p.quietEnd);
+  } catch {
+    /* 구버전 네이티브면 무시 */
+  }
+}
+
 /** 켜기/끄기. 켜는 데 실패하면(권한 거부·미지원) false 를 돌려주고 저장하지 않는다 */
 export async function setWakeEnabled(on: boolean): Promise<boolean> {
   if (!wakeSupported()) return false;
@@ -32,6 +52,7 @@ export async function setWakeEnabled(on: boolean): Promise<boolean> {
     return true;
   }
   if (!(await ensurePermissions())) return false;
+  applyPolicy(await getPolicy());
   WakeWordNative!.start(0.25);
   await kvSet(KEY, '1');
   return true;
@@ -42,19 +63,22 @@ export async function resumeWakeWord(): Promise<void> {
   try {
     if (!wakeSupported() || !(await isWakeEnabled()) || WakeWordNative!.isRunning()) return;
     const mic = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-    if (mic) WakeWordNative!.start(0.25);
+    if (mic) {
+      applyPolicy(await getPolicy());
+      WakeWordNative!.start(0.25);
+    }
   } catch {
     /* 호출어는 부가 기능이라 실패해도 앱은 계속 쓴다 */
   }
 }
 
-export type WakeDiag = { running: boolean; overlay: boolean; fullScreen: boolean; lastHeard: number; lastStart: number };
+export type WakeDiag = { running: boolean; listening: boolean; overlay: boolean; fullScreen: boolean; lastHeard: number; lastStart: number };
 
 /** 설정 화면 진단용: 서비스가 도는지, 화면 띄우기 권한이 있는지, 마지막 감지·시작 시각 */
 export function wakeDiag(): WakeDiag | null {
   if (!wakeSupported()) return null;
   try {
-    return { running: WakeWordNative!.isRunning(), overlay: WakeWordNative!.canOverlay(), fullScreen: WakeWordNative!.canFullScreen(), lastHeard: WakeWordNative!.lastHeard(), lastStart: WakeWordNative!.lastStart() };
+    return { running: WakeWordNative!.isRunning(), listening: WakeWordNative!.isListening(), overlay: WakeWordNative!.canOverlay(), fullScreen: WakeWordNative!.canFullScreen(), lastHeard: WakeWordNative!.lastHeard(), lastStart: WakeWordNative!.lastStart() };
   } catch {
     return null;
   }

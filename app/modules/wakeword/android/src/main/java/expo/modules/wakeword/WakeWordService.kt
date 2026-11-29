@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import java.util.Calendar
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -43,6 +46,8 @@ import java.io.File
 class WakeWordService : Service() {
   companion object {
     @Volatile var running = false
+    /** 실제로 마이크를 듣는 중인지 (쉬는 중이면 false) */
+    @Volatile var listening = false
     private const val TAG = "WakeWord"
     private const val CH_LISTEN = "wakeword_listen"
     private const val CH_HEARD = "wakeword_heard"
@@ -54,6 +59,7 @@ class WakeWordService : Service() {
 
   @Volatile private var alive = false
   private var wake: PowerManager.WakeLock? = null
+  private var noticeOn: Boolean? = null
   private var worker: Thread? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -62,10 +68,6 @@ class WakeWordService : Service() {
     val threshold = intent?.getFloatExtra("threshold", 0.25f) ?: 0.25f
     getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastStart", System.currentTimeMillis()).apply()
     startInForeground()
-    if (wake == null) {
-      // 화면이 꺼져도 호출어를 들으려면 CPU 가 잠들면 안 된다 (배터리를 더 쓴다)
-      wake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hwetassistant:wakeword").also { it.acquire() }
-    }
     if (!alive) {
       alive = true
       running = true
@@ -77,6 +79,7 @@ class WakeWordService : Service() {
   override fun onDestroy() {
     alive = false
     running = false
+    listening = false
     worker?.interrupt()
     try { wake?.release() } catch (_: Throwable) {}
     wake = null
@@ -88,14 +91,18 @@ class WakeWordService : Service() {
     if (nm.getNotificationChannel(id) == null) nm.createNotificationChannel(NotificationChannel(id, name, importance))
   }
 
-  private fun startInForeground() {
+  private fun noticeFor(listening: Boolean, why: String): Notification {
     channel(CH_LISTEN, "호출어 대기", NotificationManager.IMPORTANCE_LOW)
-    val n = Notification.Builder(this, CH_LISTEN)
+    return Notification.Builder(this, CH_LISTEN)
       .setSmallIcon(applicationInfo.icon)
-      .setContentTitle("\"Hey Puppet\" 대기 중")
-      .setContentText("호출어만 기기 안에서 듣고 있어요. 설정에서 끌 수 있어요")
+      .setContentTitle(if (listening) "\"Hey Puppet\" 대기 중" else "\"Hey Puppet\" 쉬는 중")
+      .setContentText(if (listening) "호출어만 기기 안에서 듣고 있어요. 설정에서 끌 수 있어요" else why)
       .setOngoing(true)
       .build()
+  }
+
+  private fun startInForeground() {
+    val n = noticeFor(true, "")
     if (Build.VERSION.SDK_INT >= 29) startForeground(ID_LISTEN, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
     else startForeground(ID_LISTEN, n)
   }
@@ -111,6 +118,42 @@ class WakeWordService : Service() {
       assets.open("wakeword/$name").use { i -> out.outputStream().use { o -> i.copyTo(o) } }
     }
     return dir
+  }
+
+  /** 쉬어야 하면 이유를, 들어야 하면 null. 설정(충전 중에만 / 쉬는 시간)은 앱이 SharedPreferences 에 적어 둔다 */
+  private fun restReason(): String? {
+    val sp = getSharedPreferences("wakeword", Context.MODE_PRIVATE)
+    if (sp.getBoolean("chargingOnly", false)) {
+      val st = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+      val status = st?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+      val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+      if (!charging) return "충전 중이 아니라서 쉬고 있어요. 충전기를 꽂으면 다시 들어요"
+    }
+    if (sp.getBoolean("quiet", false)) {
+      val c = Calendar.getInstance()
+      val now = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+      val a = sp.getInt("quietStart", 23 * 60)
+      val b = sp.getInt("quietEnd", 7 * 60)
+      val quiet = if (a == b) false else if (a < b) now in a until b else now >= a || now < b
+      if (quiet) return "쉬는 시간이에요 (${a / 60}시~${b / 60}시)"
+    }
+    return null
+  }
+
+  /** 듣는 동안만 CPU 를 깨워 두고, 쉬는 동안은 풀어 배터리를 아낀다 */
+  private fun setListening(on: Boolean, why: String) {
+    if (noticeOn == on) return
+    noticeOn = on
+    listening = on
+    if (on) {
+      if (wake == null) {
+        wake = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hwetassistant:wakeword").also { it.acquire() }
+      }
+    } else {
+      try { wake?.release() } catch (_: Throwable) {}
+      wake = null
+    }
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_LISTEN, noticeFor(on, why))
   }
 
   private fun newRecord(): AudioRecord {
@@ -139,7 +182,22 @@ class WakeWordService : Service() {
       kws = KeywordSpotter(null, cfg)
       var stream = kws.createStream()
       val buf = ShortArray(1600) // 0.1초
+      var allowed = true
+      var nextCheck = 0L
       while (alive) {
+        val t = System.currentTimeMillis()
+        if (t >= nextCheck) {
+          nextCheck = t + 5_000
+          val why = restReason()
+          allowed = why == null
+          setListening(allowed, why ?: "")
+          if (!allowed && rec != null) {
+            try { rec.stop() } catch (_: Throwable) {}
+            try { rec.release() } catch (_: Throwable) {}
+            rec = null
+          }
+        }
+        if (!allowed) { Thread.sleep(1_000); continue }
         if (rec == null) {
           stream.release()
           stream = kws.createStream()

@@ -10,8 +10,9 @@ import { Spacing } from '@/constants/theme';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
-import { openFullScreenSettings, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
+import { getPolicy, openFullScreenSettings, savePolicy, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
 import { ago } from '@/integrations/statusPure';
+import { DEFAULT_POLICY, hourLabel, type WakePolicy } from '@/wakeword/policyPure';
 import { getVoiceSettings, setVoiceSetting, type VoiceSettings } from '@/voice/settings';
 import { GOOGLE_CLIENT_ID, clearGoogle, getGoogleEmail, isGoogleConnected } from '@/integrations/google/auth';
 import { useGoogleLogin } from '@/integrations/google/useGoogleLogin';
@@ -43,9 +44,17 @@ export default function SettingsScreen() {
   const [brief, setBrief] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const [wake, setWake] = useState(false);
+  const [policy, setPolicy] = useState<WakePolicy>(DEFAULT_POLICY);
+  const changePolicy = (patch: Partial<WakePolicy>) => {
+    const next = { ...policy, ...patch };
+    setPolicy(next);
+    savePolicy(next).then(() => setDiag(wakeDiag()));
+  };
+  const stepHour = (key: 'quietStart' | 'quietEnd', d: number) => changePolicy({ [key]: (((policy[key] / 60 + d + 24) % 24) * 60) });
   const [diag, setDiag] = useState<WakeDiag | null>(() => wakeDiag());
   useEffect(() => {
     isWakeEnabled().then(setWake);
+    getPolicy().then(setPolicy);
     // 권한 설정 화면에서 돌아오면 상태를 다시 읽는다
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') setDiag(wakeDiag());
@@ -248,9 +257,28 @@ export default function SettingsScreen() {
                 {!diag.fullScreen ? <Button title={'"전체 화면 알림" 허용하러 가기'} onPress={openFullScreenSettings} /> : null}
               </View>
             ) : null}
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>충전 중에만 듣기 (배터리 절약)</ThemedText>
+              <Switch value={policy.chargingOnly} disabled={!wakeSupported()} onValueChange={(v) => changePolicy({ chargingOnly: v })} />
+            </View>
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>쉬는 시간 두기</ThemedText>
+              <Switch value={policy.quiet} disabled={!wakeSupported()} onValueChange={(v) => changePolicy({ quiet: v })} />
+            </View>
+            {policy.quiet ? (
+              <View style={{ gap: Spacing.two }}>
+                {(['quietStart', 'quietEnd'] as const).map((k) => (
+                  <View key={k} style={styles.row}>
+                    <ThemedText style={styles.flex}>{`${k === 'quietStart' ? '쉬기 시작' : '다시 듣기'}: ${hourLabel(policy[k])}`}</ThemedText>
+                    <Button title="−1시간" onPress={() => stepHour(k, -1)} />
+                    <Button title="+1시간" onPress={() => stepHour(k, 1)} />
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {wake && diag ? (
               <ThemedText type="small" themeColor="textSecondary">
-                {`상태: ${diag.running ? '대기 중' : '꺼져 있음 (앱을 한 번 열면 다시 켜져요)'} · 마지막 감지: ${diag.lastHeard ? ago(diag.lastHeard) : '아직 없음'}`}
+                {`상태: ${diag.running ? (diag.listening ? '듣는 중' : '쉬는 중') : '꺼져 있음 (앱을 한 번 열면 다시 켜져요)'} · 마지막 감지: ${diag.lastHeard ? ago(diag.lastHeard) : '아직 없음'}`}
               </ThemedText>
             ) : null}
             <ThemedText type="small" themeColor="textSecondary">
