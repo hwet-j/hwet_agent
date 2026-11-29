@@ -228,7 +228,7 @@ class WakeWordService : Service() {
           try { r.stop() } catch (_: Throwable) {}
           try { r.release() } catch (_: Throwable) {}
           rec = null
-          listenAndAsk()
+          onWake()
         }
       }
     } catch (e: InterruptedException) {
@@ -250,7 +250,6 @@ class WakeWordService : Service() {
 
   /** 호출어 뒤의 한국어 요청을 서비스가 직접 듣고(안드로이드 음성 인식), 인식된 문장을 앱에 넘겨 답하게 한다 */
   private fun listenAndAsk() {
-    cue()
     val latch = CountDownLatch(1)
     var text: String? = null
     main.post {
@@ -300,13 +299,40 @@ class WakeWordService : Service() {
   }
 
   /** "듣고 있어요" 신호: 짧은 진동과 알림음 */
+  /** 호출이 됐다는 신호: 두 번 길게 진동하고 "띠링" 소리를 낸다 (조용한 모드에서도 진동은 울린다) */
   @Suppress("DEPRECATION")
   private fun cue() {
     try {
       val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-      if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE)) else v.vibrate(80)
+      if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 180, 90, 180), -1)) else v.vibrate(longArrayOf(0, 180, 90, 180), -1)
     } catch (_: Throwable) {}
-    try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 120) } catch (_: Throwable) {}
+    try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100).startTone(ToneGenerator.TONE_PROP_ACK, 250) } catch (_: Throwable) {}
+  }
+
+  /** 호출어가 들렸을 때: 신호를 주고, 잠금화면 위에 "듣고 있어요" 화면을 띄운다. 못 띄우면 서비스가 직접 듣는다 */
+  private fun onWake() {
+    cue()
+    val i = Intent(this, WakeListenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    WakeListenActivity.alive = false
+    WakeListenActivity.finished = false
+    // 알림(전체 화면)도 함께: 화면이 꺼져 있거나 잠겨 있을 때 이 알림이 화면을 켜고 같은 화면을 띄운다
+    channel(CH_HEARD, "호출어 감지", NotificationManager.IMPORTANCE_HIGH)
+    val pi = PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.notify(ID_HEARD, Notification.Builder(this, CH_HEARD)
+      .setSmallIcon(applicationInfo.icon).setContentTitle("듣고 있어요").setContentText("말씀하세요")
+      .setContentIntent(pi).setFullScreenIntent(pi, true).setAutoCancel(true).setTimeoutAfter(20_000).build())
+    try { startActivity(i) } catch (_: Throwable) {}
+    var waited = 0
+    while (!WakeListenActivity.alive && waited < 3_000 && alive) { Thread.sleep(100); waited += 100 }
+    if (WakeListenActivity.alive) {
+      var t = 0
+      while (!WakeListenActivity.finished && alive && t < 90_000) { Thread.sleep(200); t += 200 }
+      nm.cancel(ID_HEARD)
+      return
+    }
+    // 화면을 못 띄웠다 (권한 없음): 서비스가 직접 듣고, 답은 알림으로 알린다
+    listenAndAsk()
   }
 
   private fun onMissed() {
