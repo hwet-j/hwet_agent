@@ -30,6 +30,8 @@ import {
   setModel,
   getBriefReply,
   setBriefReply,
+  getWebSearch,
+  setWebSearch,
 } from '@/core/settings';
 
 const clamp = (v: string, max: number) => Math.min(max, Math.max(0, parseInt(v, 10) || 0));
@@ -45,6 +47,7 @@ export default function SettingsScreen() {
   const [gEmail, setGEmail] = useState<string | null>(null);
   const [autoRecord, setAutoRecord] = useState(false);
   const [brief, setBrief] = useState(true);
+  const [web, setWeb] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const [mems, setMems] = useState<Memory[]>([]);
   const [wake, setWake] = useState(false);
@@ -60,6 +63,7 @@ export default function SettingsScreen() {
   useEffect(() => {
     isWakeEnabled().then(setWake);
     loadMemories().then(setMems);
+    getWebSearch().then(setWeb);
     getPolicy().then(setPolicy);
     getSensitivity().then(setSens);
     // 권한 설정 화면에서 돌아오면 상태를 다시 읽는다
@@ -232,6 +236,22 @@ export default function SettingsScreen() {
                 }
               />
             ) : null}
+          </Section>
+
+          <Section
+            title="인터넷 검색"
+            hint="날씨·뉴스·환율·영업시간처럼 최신 정보가 필요한 질문에만 검색해서 답해요. 검색 1회당 약 14원(Claude API 요금)이 들고, 검색어에는 일정·가계부 같은 개인 내용을 넣지 않아요. 계정에서 검색이 꺼져 있으면 자동으로 검색 없이 답해요."
+          >
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>최신 정보는 인터넷에서 찾기</ThemedText>
+              <Switch
+                value={web}
+                onValueChange={async (v) => {
+                  setWeb(v);
+                  await setWebSearch(v);
+                }}
+              />
+            </View>
           </Section>
 
           <Section title="답변 길이" hint={`켜면 핵심만 한두 문장으로 짧게 답하고, 더 필요하면 자세히 알려 달라고 말하면 길게 답해요.`}>

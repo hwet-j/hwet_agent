@@ -155,6 +155,25 @@ export const launcherTools: AgentTool[] = [
     },
   },
   {
+    name: 'launcher_sms',
+    label: '문자 작성 화면',
+    describe: (i) => `문자 작성 화면 열기: ${i.name ?? i.number}`,
+    description: '문자 앱에 받는 번호와 내용을 채워 연다(자동으로 보내지 않고, 사용자가 보내기 버튼을 눌러야 한다). 번호는 사용자가 직접 말한 것만 쓰고, 연락처는 읽을 수 없으니 이름만 말하면 번호를 물어본다. 내용은 사용자가 말한 대로 짧게 쓴다.',
+    needsConfirm: false,
+    inputSchema: {
+      type: 'object',
+      properties: { number: { type: 'string' }, body: { type: 'string', description: '문자 내용(500자 이하)' }, name: { type: 'string', description: '표시용 이름(선택)' } },
+      required: ['number', 'body'],
+    },
+    async run(input) {
+      const n = dialNumber(input.number);
+      const body = typeof input.body === 'string' ? input.body.trim().slice(0, 500) : '';
+      if (!body) throw new Error('body 는 비어 있지 않은 문자열이어야 합니다');
+      await Linking.openURL(`sms:${n}?body=${encodeURIComponent(body)}`);
+      return { opened: true, note: '문자 앱에 내용을 채웠어요. 보내기는 사용자가 눌러야 해요.' };
+    },
+  },
+  {
     name: 'launcher_open_url',
     label: '웹 주소 열기',
     describe: (i) => `웹 주소 열기: ${String(i.url).slice(0, 60)}`,

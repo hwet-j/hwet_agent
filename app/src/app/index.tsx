@@ -32,7 +32,7 @@ import { pickPhoto, takePhoto, type Attachment } from '@/core/image';
 import { getVoiceSettings, type VoiceSettings } from '@/voice/settings';
 import { BRIEFING_PROMPT } from '@/core/briefing';
 import { RELEASES_PAGE } from '@/automation/update';
-import { getApiKey, getBriefReply, getModel } from '@/core/settings';
+import { getApiKey, getBriefReply, getModel, getWebSearch } from '@/core/settings';
 import { loadConnectorTools } from '@/connectors/registry';
 import { allIntegrationTools, integrationTools } from '@/integrations';
 import { buildCalendarShowLink } from '@/integrations/calendar/pure';
@@ -73,6 +73,10 @@ function toItems(history: History): Item[] {
     if (m.role !== 'assistant') return;
     (m.content as Anthropic.ContentBlockParam[]).forEach((b, j) => {
       if (b.type === 'text' && b.text.trim()) items.push({ key: `${i}-${j}`, kind: 'assistant', text: b.text });
+      if (b.type === 'server_tool_use') {
+        const q = String(((b.input ?? {}) as { query?: unknown }).query ?? '').slice(0, 60);
+        items.push({ key: `${i}-${j}`, kind: 'tool', tool: 'web_search', failed: false, text: `인터넷 검색: ${q}`, icon: '🌐' });
+      }
       if (b.type === 'tool_use') {
         const t = META.get(b.name);
         const input = (b.input ?? {}) as Record<string, unknown>;
@@ -227,6 +231,7 @@ export default function ChatScreen() {
         images: imgs,
         signal: ctrl.signal,
         onText,
+        webSearch: await getWebSearch(),
         tools,
         confirm: askConfirm,
         onActivity: (a) => {

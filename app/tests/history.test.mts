@@ -50,3 +50,23 @@ test('문자열 content·thinking 이 없는 메시지는 같은 객체를 돌�
   assert.deepEqual(out, h);
   assert.equal(out[2], h[2]);
 });
+
+test('인터넷 검색 블록과 인용은 끝난 턴에서 정리하고 본문 글자는 남긴다', () => {
+  const h = [
+    { role: 'user', content: '오늘 서울 날씨' },
+    { role: 'assistant', content: [
+      { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: '서울 날씨' } },
+      { type: 'web_search_tool_result', tool_use_id: 's1', content: [{ type: 'web_search_result', url: 'https://x', encrypted_content: 'zzz' }] },
+      { type: 'text', text: '맑아요', citations: [{ type: 'web_search_result_location', url: 'https://x', encrypted_index: 'e' }] },
+    ] },
+  ] as unknown as History;
+  const out = stripThinking(h) as any[];
+  assert.deepEqual(out[1].content, [{ type: 'text', text: '맑아요' }]);
+  // 입력은 그대로
+  assert.equal((h[1].content as any[]).length, 3);
+});
+
+test('서버 도구 블록만 있던 메시지는 통째로 버린다', () => {
+  const h = [{ role: 'assistant', content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }] }] as unknown as History;
+  assert.equal(stripThinking(h).length, 0);
+});
