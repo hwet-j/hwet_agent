@@ -215,7 +215,8 @@ class WakeWordService : Service() {
         var peak = 0
         for (i in 0 until n) { val a = kotlin.math.abs(buf[i].toInt()); if (a > peak) peak = a }
         level = peak / 32768f
-        val f = FloatArray(n) { buf[it] / 32768f }
+        // 폰 마이크는 소리가 작게 들어와 호출어를 놓치기 쉬워서 3배로 키운다 (합성 음성 시험에서 큰 소리에도 해가 없었다)
+        val f = FloatArray(n) { (buf[it] * 3f / 32768f).coerceIn(-1f, 1f) }
         stream.acceptWaveform(f, 16000)
         while (kws.isReady(stream)) kws.decode(stream)
         val res = kws.getResult(stream)
