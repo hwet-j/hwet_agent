@@ -7,9 +7,11 @@
  * 보증금 반환 계좌·차량번호·보호자 상세 같은 민감 정보는 이 경로로 보내지 않는다 (필드 허용 목록에 없음).
  */
 
-export type LeaselogOp = 'record_payment' | 'register_tenant' | 'show';
+export type LeaselogOp = 'record_payment' | 'register_tenant' | 'register_repair' | 'show';
 
-export const SHOW_SCREENS = ['income', 'payments', 'home', 'rooms', 'tenants', 'utilities'] as const;
+export const SHOW_SCREENS = ['income', 'payments', 'home', 'rooms', 'tenants', 'utilities', 'repairs'] as const;
+export const REPAIR_KINDS = ['누수', '전기', '보일러·난방', '수도·배관', '도배·장판', '창호·문', '가전·시설', '기타'] as const;
+export const REPAIR_STATUS = ['open', 'done', 'all'] as const;
 const SHOW_FILTERS = ['all', 'unpaid', 'paid'] as const;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,6 +92,27 @@ export function buildTenantRequest(i: Record<string, unknown>) {
   return out;
 }
 
+/** 수리·하자 등록 요청: LeaseLog 가 값이 채워진 등록 폼을 열고, 저장은 사용자가 한다 */
+export function buildRepairRequest(i: Record<string, unknown>) {
+  const kind = str(i.kind, 'kind', 20);
+  if (kind && !(REPAIR_KINDS as readonly string[]).includes(kind)) throw new Error(`kind 는 ${REPAIR_KINDS.join(', ')} 중 하나여야 해요`);
+  if (i.urgent != null && typeof i.urgent !== 'boolean') throw new Error('urgent 는 true/false 여야 해요');
+  return compact({
+    title: str(i.title, 'title', 60, true),
+    room: str(i.room, 'room', 30),
+    building: str(i.building, 'building', 40),
+    kind,
+    memo: str(i.memo, 'memo', 300),
+    urgent: i.urgent === true ? true : undefined,
+  });
+}
+
+function repairStatus(v: unknown): string | undefined {
+  if (v == null) return undefined;
+  if (typeof v !== 'string' || !(REPAIR_STATUS as readonly string[]).includes(v)) throw new Error(`status 는 ${REPAIR_STATUS.join(', ')} 중 하나여야 해요`);
+  return v;
+}
+
 /** 조회용 화면 열기 요청. 데이터를 바꾸지 않고, LeaseLog 도 값을 돌려주지 않는다. */
 export function buildShowRequest(i: Record<string, unknown>) {
   const screen = i.screen;
@@ -105,6 +128,7 @@ export function buildShowRequest(i: Record<string, unknown>) {
     if (typeof i.year !== 'number' || !Number.isInteger(i.year) || i.year < 2000 || i.year > 2100) throw new Error('year 는 2000~2100 사이 정수여야 해요');
     out.year = i.year;
   }
+  if (screen === 'repairs' && i.status != null) out.status = repairStatus(i.status);
   if (i.filter != null) {
     if (typeof i.filter !== 'string' || !(SHOW_FILTERS as readonly string[]).includes(i.filter)) throw new Error(`filter 는 ${SHOW_FILTERS.join(', ')} 중 하나여야 해요`);
     out.filter = i.filter;
@@ -121,20 +145,22 @@ export function buildLeaselogLink(
   now: number = Date.now(),
   rnd: () => number = Math.random,
 ): string {
-  const body = op === 'record_payment' ? buildPaymentRequest(input) : op === 'show' ? buildShowRequest(input) : buildTenantRequest(input);
+  const body =
+    op === 'record_payment' ? buildPaymentRequest(input) : op === 'show' ? buildShowRequest(input) : op === 'register_repair' ? buildRepairRequest(input) : buildTenantRequest(input);
   const cmd = { v: 1, id: newId(now, rnd), ts: now, op, ...body };
   return `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`;
 }
 
 // ---- 읽기(query): LeaseLog 가 요약을 비서 앱으로 돌려준다 (연락처·주민번호·계좌·메모는 LeaseLog 쪽에서 아예 보내지 않음)
-export const QUERY_WHATS = ['overview', 'income', 'unpaid', 'payments', 'rooms', 'tenants'] as const;
+export const QUERY_WHATS = ['overview', 'income', 'unpaid', 'payments', 'rooms', 'tenants', 'repairs'] as const;
 export type QueryWhat = (typeof QUERY_WHATS)[number];
 
-export function buildQueryRequest(i: Record<string, unknown>): { what: QueryWhat; year?: number; ym?: string } {
+export function buildQueryRequest(i: Record<string, unknown>): { what: QueryWhat; year?: number; ym?: string; status?: string } {
   if (typeof i.what !== 'string' || !(QUERY_WHATS as readonly string[]).includes(i.what)) {
     throw new Error(`what 은 ${QUERY_WHATS.join(', ')} 중 하나여야 해요`);
   }
-  const out: { what: QueryWhat; year?: number; ym?: string } = { what: i.what as QueryWhat };
+  const out: { what: QueryWhat; year?: number; ym?: string; status?: string } = { what: i.what as QueryWhat };
+  if (i.what === 'repairs' && i.status != null) out.status = repairStatus(i.status);
   if (i.year != null) {
     if (typeof i.year !== 'number' || !Number.isInteger(i.year) || i.year < 2000 || i.year > 2100) throw new Error('year 는 2000~2100 사이 정수여야 해요');
     out.year = i.year;
@@ -167,6 +193,7 @@ export function screenForQuery(i: Record<string, unknown>): Record<string, unkno
   if (what === 'payments') return { screen: 'payments', ...(month ? { month } : {}) };
   if (what === 'rooms') return { screen: 'rooms' };
   if (what === 'tenants') return { screen: 'tenants' };
+  if (what === 'repairs') return { screen: 'repairs', ...(typeof i.status === 'string' && (REPAIR_STATUS as readonly string[]).includes(i.status) ? { status: i.status } : {}) };
   if (what === 'overview') return { screen: 'home' };
   return null;
 }
