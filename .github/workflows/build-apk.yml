@@ -39,6 +39,10 @@ jobs:
           npx eslint src
           npm test
 
+      - name: 호출어 네이티브 라이브러리 받기 (sherpa-onnx)
+        working-directory: app
+        run: ./scripts/fetch-sherpa.sh
+
       - name: Generate native Android project (CNG)
         # 구글 OAuth 클라이언트 ID는 비밀값이 아니라서 저장소 Variables(Settings > Secrets and variables > Actions > Variables)에 둔다.
         # 비워 두면 구글 캘린더 연결만 꺼진 채로 빌드된다 (docs/google-calendar-setup.md).

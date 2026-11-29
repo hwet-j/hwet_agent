@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
+import { isWakeEnabled, setWakeEnabled, wakeSupported, WAKE_PHRASE } from '@/wakeword/control';
 import { getVoiceSettings, setVoiceSetting, type VoiceSettings } from '@/voice/settings';
 import { GOOGLE_CLIENT_ID, clearGoogle, getGoogleEmail, isGoogleConnected } from '@/integrations/google/auth';
 import { useGoogleLogin } from '@/integrations/google/useGoogleLogin';
@@ -40,6 +41,10 @@ export default function SettingsScreen() {
   const [autoRecord, setAutoRecord] = useState(false);
   const [brief, setBrief] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
+  const [wake, setWake] = useState(false);
+  useEffect(() => {
+    isWakeEnabled().then(setWake);
+  }, []);
   const googleLogin = useGoogleLogin();
 
   useEffect(() => {
@@ -204,6 +209,32 @@ export default function SettingsScreen() {
             ))}
             <ThemedText type="small" themeColor="textSecondary">
               {`• 홈/전원 버튼을 길게 눌러 부르기: 휴대폰 설정 → 앱 → 기본 앱 선택 → 디지털 어시스턴트 앱에서 "hwet-assistant"를 고르세요 (기종마다 메뉴 이름이 조금 달라요).\n• 알림창을 내려 편집(연필) → "비서에게 말하기" 타일을 끌어 넣으면 한 번에 들어요.\n• 빅스비·구글 어시스턴트로 "비서 열어줘"라고 하면 앱이 열리는데, 위의 "앱을 열면 바로 듣기"를 켜 두면 바로 듣기 시작해요.`}
+            </ThemedText>
+          </Section>
+
+          <Section
+            title={`호출어 (${WAKE_PHRASE})`}
+            hint={`켜 두면 "${WAKE_PHRASE}"라고 부를 때 비서가 열리고 바로 듣기 시작해요. 그다음 요청은 한국어로 말하면 돼요. 호출어는 기기 안의 작은 모델이 듣기만 하고 소리를 저장하거나 보내지 않아요.`}
+          >
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>{`"${WAKE_PHRASE}"로 부르기`}</ThemedText>
+              <Switch
+                value={wake}
+                disabled={!wakeSupported()}
+                onValueChange={async (v) => {
+                  const ok = await setWakeEnabled(v);
+                  if (!ok) {
+                    Alert.alert('호출어를 켜지 못했어요', '마이크 권한을 허용했는지 확인해 주세요.');
+                    return;
+                  }
+                  setWake(v);
+                }}
+              />
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">
+              {wakeSupported()
+                ? '• 켜 두는 동안 상태바에 "대기 중" 알림이 떠요 (안드로이드 규칙). 배터리를 더 쓸 수 있어요.\n• 화면이 꺼져 있거나 다른 앱을 쓰는 중이면 화면이 바로 안 뜰 수 있어요. 그땐 "듣고 있어요" 알림을 눌러 주세요.\n• 잘 못 알아듣거나 엉뚱할 때 켜지면 알려 주세요.'
+                : '• 이 빌드에서는 호출어를 쓸 수 없어요 (네이티브 라이브러리 없음).'}
             </ThemedText>
           </Section>
 

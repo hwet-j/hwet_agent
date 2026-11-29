@@ -9,6 +9,7 @@ import AppTabs from '@/components/app-tabs';
 import '@/automation/background'; // 백그라운드 작업 정의 (앱 시작 시 한 번 실행되어야 함)
 import { sendDigestIfDue } from '@/automation/digest';
 import { bridge } from '@/integrations/bridge';
+import { resumeWakeWord } from '@/wakeword/control';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -17,6 +18,9 @@ export default function TabLayout() {
   // 앱을 열 때도 알림 시각이 지났는데 아직 안 보냈다면 보낸다
   useEffect(() => {
     sendDigestIfDue().catch(() => {});
+  }, []);
+  useEffect(() => {
+    resumeWakeWord();
   }, []);
   // 연동 앱(LeaseLog·캘린더)이 조회 결과를 돌려보내는 hwetassistant://result 주소를 받는다
   useEffect(() => {

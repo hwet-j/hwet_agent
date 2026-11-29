@@ -1,0 +1,2 @@
+# scripts/fetch-sherpa.sh 가 빌드 때 내려받는 네이티브 라이브러리 (용량이 커서 저장소에는 넣지 않는다)
+src/main/jniLibs/
