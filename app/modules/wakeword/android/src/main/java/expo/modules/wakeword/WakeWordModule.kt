@@ -26,6 +26,19 @@ class WakeWordModule : Module() {
       }
     }
 
+    /** 호출 테스트: 켜면 호출어 뒤의 말을 앱으로 보내지 않고 인식 결과만 돌려준다 */
+    Function("setTest") { on: Boolean ->
+      WakeWordService.testMode = on
+      if (on) { WakeWordService.testText = ""; WakeWordService.testAt = 0L }
+      null
+    }
+
+    Function("level") { WakeWordService.level.toDouble() }
+
+    Function("testResult") { mapOf("text" to WakeWordService.testText, "at" to WakeWordService.testAt.toDouble()) }
+
+    Function("lastError") { WakeWordService.lastError }
+
     Function("isRunning") { WakeWordService.running }
 
     /** 실제로 듣는 중인지 (켜져 있어도 충전 중이 아니거나 쉬는 시간이면 false) */

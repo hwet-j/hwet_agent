@@ -3,6 +3,10 @@ import { requireOptionalNativeModule } from 'expo';
 type Native = {
   isSupported(): boolean;
   isRunning(): boolean;
+  setTest(on: boolean): void;
+  level(): number;
+  testResult(): { text: string; at: number };
+  lastError(): string;
   isListening(): boolean;
   setPolicy(chargingOnly: boolean, quiet: boolean, quietStart: number, quietEnd: number): void;
   start(threshold: number): void;
