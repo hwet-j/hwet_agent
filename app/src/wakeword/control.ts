@@ -53,7 +53,7 @@ export async function setWakeEnabled(on: boolean): Promise<boolean> {
   }
   if (!(await ensurePermissions())) return false;
   applyPolicy(await getPolicy());
-  WakeWordNative!.start(0.25);
+  WakeWordNative!.start(await getThreshold());
   await kvSet(KEY, '1');
   return true;
 }
@@ -65,7 +65,7 @@ export async function resumeWakeWord(): Promise<void> {
     const mic = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
     if (mic) {
       applyPolicy(await getPolicy());
-      WakeWordNative!.start(0.25);
+      WakeWordNative!.start(await getThreshold());
     }
   } catch {
     /* 호출어는 부가 기능이라 실패해도 앱은 계속 쓴다 */
@@ -120,3 +120,26 @@ export const setWakeTest = (on: boolean) => {
     /* 구버전 네이티브면 무시 */
   }
 };
+
+const SENS_KEY = 'wakeword_sens';
+export type Sensitivity = 'low' | 'mid' | 'high';
+/** 낮을수록 잘 깨어나요(오탐도 늘어요) */
+const THRESHOLD: Record<Sensitivity, number> = { low: 0.3, mid: 0.15, high: 0.08 };
+
+export async function getSensitivity(): Promise<Sensitivity> {
+  const v = await kvGet(SENS_KEY);
+  return v === 'low' || v === 'high' ? v : 'mid';
+}
+
+async function getThreshold(): Promise<number> {
+  return THRESHOLD[await getSensitivity()];
+}
+
+/** 민감도를 바꾸고, 켜져 있으면 서비스를 새 값으로 다시 시작한다 */
+export async function setSensitivity(v: Sensitivity): Promise<void> {
+  await kvSet(SENS_KEY, v);
+  if (wakeSupported() && WakeWordNative!.isRunning()) {
+    WakeWordNative!.stop();
+    setTimeout(() => WakeWordNative?.start(THRESHOLD[v]), 600);
+  }
+}

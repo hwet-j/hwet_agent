@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
-import { getPolicy, openFullScreenSettings, savePolicy, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
+import { getPolicy, getSensitivity, openFullScreenSettings, savePolicy, setSensitivity, type Sensitivity, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
 import { WakeTest } from '@/components/wake-test';
 import { ago } from '@/integrations/statusPure';
 import { DEFAULT_POLICY, hourLabel, type WakePolicy } from '@/wakeword/policyPure';
@@ -46,6 +46,7 @@ export default function SettingsScreen() {
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const [wake, setWake] = useState(false);
   const [policy, setPolicy] = useState<WakePolicy>(DEFAULT_POLICY);
+  const [sens, setSens] = useState<Sensitivity>('mid');
   const changePolicy = (patch: Partial<WakePolicy>) => {
     const next = { ...policy, ...patch };
     setPolicy(next);
@@ -56,6 +57,7 @@ export default function SettingsScreen() {
   useEffect(() => {
     isWakeEnabled().then(setWake);
     getPolicy().then(setPolicy);
+    getSensitivity().then(setSens);
     // 권한 설정 화면에서 돌아오면 상태를 다시 읽는다
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') setDiag(wakeDiag());
@@ -258,6 +260,22 @@ export default function SettingsScreen() {
                 {!diag.fullScreen ? <Button title={'"전체 화면 알림" 허용하러 가기'} onPress={openFullScreenSettings} /> : null}
               </View>
             ) : null}
+            <ThemedText type="small" themeColor="textSecondary">
+              {'호출 민감도: 잘 안 깨어나면 "높음", 엉뚱할 때 켜지면 "낮음"으로 바꿔 보세요.'}
+            </ThemedText>
+            <View style={styles.row}>
+              {([['low', '낮음'], ['mid', '보통'], ['high', '높음']] as const).map(([k, label]) => (
+                <Button
+                  key={k}
+                  title={sens === k ? `● ${label}` : label}
+                  disabled={!wakeSupported()}
+                  onPress={() => {
+                    setSens(k);
+                    setSensitivity(k);
+                  }}
+                />
+              ))}
+            </View>
             <View style={styles.row}>
               <ThemedText style={styles.flex}>충전 중에만 듣기 (배터리 절약)</ThemedText>
               <Switch value={policy.chargingOnly} disabled={!wakeSupported()} onValueChange={(v) => changePolicy({ chargingOnly: v })} />

@@ -71,7 +71,7 @@ class WakeWordService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val threshold = intent?.getFloatExtra("threshold", 0.25f) ?: 0.25f
+    val threshold = intent?.getFloatExtra("threshold", 0.15f) ?: 0.15f
     getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastStart", System.currentTimeMillis()).apply()
     startInForeground()
     if (!alive) {
@@ -182,7 +182,7 @@ class WakeWordService : Service() {
           modelType = "zipformer2",
         ),
         keywordsFile = p("keywords.txt"),
-        keywordsScore = 1.5f,
+        keywordsScore = 2.0f,
         keywordsThreshold = threshold,
       )
       kws = KeywordSpotter(null, cfg)
