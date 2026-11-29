@@ -47,3 +47,31 @@ export async function resumeWakeWord(): Promise<void> {
     /* 호출어는 부가 기능이라 실패해도 앱은 계속 쓴다 */
   }
 }
+
+export type WakeDiag = { running: boolean; overlay: boolean; fullScreen: boolean; lastHeard: number; lastStart: number };
+
+/** 설정 화면 진단용: 서비스가 도는지, 화면 띄우기 권한이 있는지, 마지막 감지·시작 시각 */
+export function wakeDiag(): WakeDiag | null {
+  if (!wakeSupported()) return null;
+  try {
+    return { running: WakeWordNative!.isRunning(), overlay: WakeWordNative!.canOverlay(), fullScreen: WakeWordNative!.canFullScreen(), lastHeard: WakeWordNative!.lastHeard(), lastStart: WakeWordNative!.lastStart() };
+  } catch {
+    return null;
+  }
+}
+
+export const openOverlaySettings = () => {
+  try {
+    WakeWordNative?.openOverlaySettings();
+  } catch {
+    /* 설정 화면을 못 열면 사용자가 직접 찾아야 한다 */
+  }
+};
+
+export const openFullScreenSettings = () => {
+  try {
+    WakeWordNative?.openFullScreenSettings();
+  } catch {
+    /* 설정 화면을 못 열면 사용자가 직접 찾아야 한다 */
+  }
+};

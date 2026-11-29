@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import * as Notifications from 'expo-notifications';
+import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,6 +26,7 @@ import type { AgentTool, OpenLink } from '@/agent/tool';
 import { builtinTools } from '@/builtin/tools';
 import { RichText } from '@/components/rich-text';
 import { VoiceOverlay } from '@/components/voice-overlay';
+import { toSpeech } from '@/voice/speechText';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { logActivity } from '@/core/activity';
@@ -135,7 +137,7 @@ export default function ChatScreen() {
   const [lastText, setLastText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const attachRef = useRef<Attachment[]>([]);
-  const { q, listen } = useLocalSearchParams<{ q?: string; listen?: string }>();
+  const { q, listen, say } = useLocalSearchParams<{ q?: string; listen?: string; say?: string }>();
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const historyRef = useRef<History>([]);
@@ -285,6 +287,21 @@ export default function ChatScreen() {
       Linking.openURL(RELEASES_PAGE).catch(() => {});
     }
   }, [lastResponse, send]);
+
+  // 호출어("Hey Puppet")로 듣고 온 말: 바로 비서에게 보내고, 설정에 따라 답을 소리로 읽어 준다
+  const saidRef = useRef('');
+  useEffect(() => {
+    if (typeof say !== 'string' || !say.trim()) return;
+    const text = say.trim();
+    router.setParams({ say: '' });
+    if (saidRef.current === text) return;
+    saidRef.current = text;
+    queueMicrotask(async () => {
+      const a = await send(text);
+      const v = await getVoiceSettings();
+      if (a && v.tts) Speech.speak(toSpeech(a), { language: 'ko-KR' });
+    });
+  }, [say, send]);
 
   const items = useMemo(() => toItems(history), [history]);
   const listRef = useRef<FlatList<Item>>(null);

@@ -3,7 +3,14 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <!-- 안드로이드 10+ 는 백그라운드에서 화면을 못 띄운다. "다른 앱 위에 표시"를 허용하면 호출어로 비서를 바로 열 수 있다 -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <!-- 화면이 꺼진 동안에도 호출어를 계속 들으려면 CPU 를 깨워 두어야 한다 -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <application>
+    <!-- 호출어로 비서를 열 때 잠금화면 위에 바로 뜨고 화면을 켜도록 앱의 메인 화면에 속성을 덧붙인다 -->
+    <activity android:name="com.hwetj.assistant.MainActivity" android:showWhenLocked="true" android:turnScreenOn="true" />
     <!-- "Hey Puppet" 호출어를 기기 안에서만 듣는 서비스. 사용자가 설정에서 켠 동안에만 실행된다 -->
     <service
       android:name=".WakeWordService"

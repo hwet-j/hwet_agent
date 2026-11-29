@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, AppState, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { saveHistory } from '@/agent/chatStore';
@@ -10,7 +10,8 @@ import { Spacing } from '@/constants/theme';
 import { applyBriefing } from '@/core/briefing';
 import { kvSet } from '@/core/db';
 import { getAutoRecord } from '@/integrations/flowledger/tools';
-import { isWakeEnabled, setWakeEnabled, wakeSupported, WAKE_PHRASE } from '@/wakeword/control';
+import { openFullScreenSettings, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
+import { ago } from '@/integrations/statusPure';
 import { getVoiceSettings, setVoiceSetting, type VoiceSettings } from '@/voice/settings';
 import { GOOGLE_CLIENT_ID, clearGoogle, getGoogleEmail, isGoogleConnected } from '@/integrations/google/auth';
 import { useGoogleLogin } from '@/integrations/google/useGoogleLogin';
@@ -42,8 +43,14 @@ export default function SettingsScreen() {
   const [brief, setBrief] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const [wake, setWake] = useState(false);
+  const [diag, setDiag] = useState<WakeDiag | null>(() => wakeDiag());
   useEffect(() => {
     isWakeEnabled().then(setWake);
+    // 권한 설정 화면에서 돌아오면 상태를 다시 읽는다
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') setDiag(wakeDiag());
+    });
+    return () => sub.remove();
   }, []);
   const googleLogin = useGoogleLogin();
 
@@ -228,9 +235,24 @@ export default function SettingsScreen() {
                     return;
                   }
                   setWake(v);
+                  setDiag(wakeDiag());
                 }}
               />
             </View>
+            {wake && diag && (!diag.overlay || !diag.fullScreen) ? (
+              <View style={{ gap: Spacing.two }}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {'잠금화면이나 꺼진 화면에서 부르면 화면이 켜지고 비서가 바로 뜨게 하려면 아래 두 가지를 허용해 주세요. 허용하지 않으면 답이 준비된 알림만 떠요.'}
+                </ThemedText>
+                {!diag.overlay ? <Button title={'"다른 앱 위에 표시" 허용하러 가기'} onPress={openOverlaySettings} /> : null}
+                {!diag.fullScreen ? <Button title={'"전체 화면 알림" 허용하러 가기'} onPress={openFullScreenSettings} /> : null}
+              </View>
+            ) : null}
+            {wake && diag ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {`상태: ${diag.running ? '대기 중' : '꺼져 있음 (앱을 한 번 열면 다시 켜져요)'} · 마지막 감지: ${diag.lastHeard ? ago(diag.lastHeard) : '아직 없음'}`}
+              </ThemedText>
+            ) : null}
             <ThemedText type="small" themeColor="textSecondary">
               {wakeSupported()
                 ? '• 켜 두는 동안 상태바에 "대기 중" 알림이 떠요 (안드로이드 규칙). 배터리를 더 쓸 수 있어요.\n• 화면이 꺼져 있거나 다른 앱을 쓰는 중이면 화면이 바로 안 뜰 수 있어요. 그땐 "듣고 있어요" 알림을 눌러 주세요.\n• 잘 못 알아듣거나 엉뚱할 때 켜지면 알려 주세요.'

@@ -1,6 +1,11 @@
 package expo.modules.wakeword
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -29,6 +34,43 @@ class WakeWordModule : Module() {
       val i = Intent(ctx, WakeWordService::class.java).putExtra("threshold", threshold.toFloat())
       ContextCompat.startForegroundService(ctx, i)
       null
+    }
+
+    /** "다른 앱 위에 표시" 허용 여부: 허용돼야 백그라운드에서 비서 화면을 바로 열 수 있다 */
+    Function("canOverlay") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      Settings.canDrawOverlays(ctx)
+    }
+
+    Function("openOverlaySettings") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      null
+    }
+
+    /** 잠금화면·화면 꺼짐 상태에서 알림으로 앱을 띄우는 "전체 화면 알림" 허용 여부 (안드로이드 14+ 는 사용자가 허용해야 함) */
+    Function("canFullScreen") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      if (Build.VERSION.SDK_INT >= 34) (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent() else true
+    }
+
+    Function("openFullScreenSettings") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      if (Build.VERSION.SDK_INT >= 34) {
+        ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+      null
+    }
+
+    /** 마지막으로 호출어를 감지한 시각(ms), 서비스를 시작한 시각(ms). 없으면 0 */
+    Function("lastHeard") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      ctx.getSharedPreferences("wakeword", Context.MODE_PRIVATE).getLong("lastHeard", 0L).toDouble()
+    }
+
+    Function("lastStart") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      ctx.getSharedPreferences("wakeword", Context.MODE_PRIVATE).getLong("lastStart", 0L).toDouble()
     }
 
     Function("stop") {

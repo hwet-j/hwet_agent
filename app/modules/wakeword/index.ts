@@ -5,6 +5,12 @@ type Native = {
   isRunning(): boolean;
   start(threshold: number): void;
   stop(): void;
+  canOverlay(): boolean;
+  canFullScreen(): boolean;
+  openFullScreenSettings(): void;
+  openOverlaySettings(): void;
+  lastHeard(): number;
+  lastStart(): number;
 };
 
 /** 네이티브 모듈이 없는 환경(웹, 테스트)에서는 null */
