@@ -12,7 +12,19 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -35,8 +47,7 @@ class WakeWordService : Service() {
     private const val CH_HEARD = "wakeword_heard"
     private const val ID_LISTEN = 7101
     private const val ID_HEARD = 7102
-    private const val LISTEN_URI = "hwetassistant://?listen=1"
-    private const val PAUSE_MS = 25_000L
+    private const val SAY_URI = "hwetassistant://?say="
     private val FILES = listOf("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt", "keywords.txt")
   }
 
@@ -69,10 +80,6 @@ class WakeWordService : Service() {
     if (nm.getNotificationChannel(id) == null) nm.createNotificationChannel(NotificationChannel(id, name, importance))
   }
 
-  private fun listenIntent(): Intent =
-    Intent(Intent.ACTION_VIEW, Uri.parse(LISTEN_URI)).setPackage(packageName)
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-
   private fun startInForeground() {
     channel(CH_LISTEN, "호출어 대기", NotificationManager.IMPORTANCE_LOW)
     val n = Notification.Builder(this, CH_LISTEN)
@@ -98,6 +105,11 @@ class WakeWordService : Service() {
     return dir
   }
 
+  private fun newRecord(): AudioRecord {
+    val minBuf = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    return AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 16000))
+  }
+
   private fun loop(threshold: Float) {
     var kws: KeywordSpotter? = null
     var rec: AudioRecord? = null
@@ -118,25 +130,14 @@ class WakeWordService : Service() {
       )
       kws = KeywordSpotter(null, cfg)
       var stream = kws.createStream()
-      val minBuf = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-      val r = AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 16000))
-      rec = r
       val buf = ShortArray(1600) // 0.1초
-      var pausedUntil = 0L
-      var recording = false
       while (alive) {
-        val now = System.currentTimeMillis()
-        if (now < pausedUntil) {
-          if (recording) { r.stop(); recording = false }
-          Thread.sleep(200)
-          continue
-        }
-        if (!recording) {
+        if (rec == null) {
           stream.release()
           stream = kws.createStream()
-          r.startRecording()
-          recording = true
+          rec = newRecord().also { it.startRecording() }
         }
+        val r = rec ?: continue
         val n = r.read(buf, 0, buf.size)
         if (n <= 0) { Thread.sleep(50); continue }
         val f = FloatArray(n) { buf[it] / 32768f }
@@ -147,8 +148,11 @@ class WakeWordService : Service() {
           Log.i(TAG, "호출어 감지")
           getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putLong("lastHeard", System.currentTimeMillis()).apply()
           kws.reset(stream)
-          pausedUntil = System.currentTimeMillis() + PAUSE_MS
-          onHeard()
+          // 구글 음성 인식이 마이크를 쓸 수 있게 우리 녹음을 완전히 놓는다
+          try { r.stop() } catch (_: Throwable) {}
+          try { r.release() } catch (_: Throwable) {}
+          rec = null
+          listenAndAsk()
         }
       }
     } catch (e: InterruptedException) {
@@ -165,20 +169,89 @@ class WakeWordService : Service() {
     }
   }
 
-  /** 비서를 듣기 모드로 연다. 백그라운드에서 화면을 바로 못 띄우는 기기를 위해 알림(전체 화면/탭)도 함께 보낸다 */
-  private fun onHeard() {
-    val intent = listenIntent()
+  private val main = Handler(Looper.getMainLooper())
+
+  /** 호출어 뒤의 한국어 요청을 서비스가 직접 듣고(안드로이드 음성 인식), 인식된 문장을 앱에 넘겨 답하게 한다 */
+  private fun listenAndAsk() {
+    cue()
+    val latch = CountDownLatch(1)
+    var text: String? = null
+    main.post {
+      try {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { latch.countDown(); return@post }
+        val sr = SpeechRecognizer.createSpeechRecognizer(this)
+        sr.setRecognitionListener(object : RecognitionListener {
+          override fun onReadyForSpeech(params: Bundle?) {}
+          override fun onBeginningOfSpeech() {}
+          override fun onRmsChanged(rmsdB: Float) {}
+          override fun onBufferReceived(buffer: ByteArray?) {}
+          override fun onEndOfSpeech() {}
+          override fun onPartialResults(partialResults: Bundle?) {}
+          override fun onEvent(eventType: Int, params: Bundle?) {}
+          override fun onError(error: Int) {
+            Log.w(TAG, "음성 인식 오류 $error")
+            try { sr.destroy() } catch (_: Throwable) {}
+            latch.countDown()
+          }
+          override fun onResults(results: Bundle?) {
+            text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            try { sr.destroy() } catch (_: Throwable) {}
+            latch.countDown()
+          }
+        })
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+          putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+          putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+          putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        }
+        // 알림음이 인식에 섞이지 않게 잠깐 뒤에 시작
+        main.postDelayed({ try { sr.startListening(i) } catch (_: Throwable) { latch.countDown() } }, 350)
+      } catch (_: Throwable) {
+        latch.countDown()
+      }
+    }
+    latch.await(20, TimeUnit.SECONDS)
+    val said = text?.trim().orEmpty()
+    if (said.isNotEmpty()) onHeard(said) else onMissed()
+  }
+
+  /** "듣고 있어요" 신호: 짧은 진동과 알림음 */
+  @Suppress("DEPRECATION")
+  private fun cue() {
+    try {
+      val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+      if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE)) else v.vibrate(80)
+    } catch (_: Throwable) {}
+    try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 120) } catch (_: Throwable) {}
+  }
+
+  private fun onMissed() {
+    channel(CH_HEARD, "호출어 감지", NotificationManager.IMPORTANCE_HIGH)
+    val n = Notification.Builder(this, CH_HEARD)
+      .setSmallIcon(applicationInfo.icon)
+      .setContentTitle("잘 못 들었어요")
+      .setContentText("\"Hey Puppet\"이라고 다시 불러 주세요")
+      .setTimeoutAfter(8_000)
+      .build()
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_HEARD, n)
+  }
+
+  /** 인식된 말을 앱에 넘겨 답하게 한다. 백그라운드에서 화면을 바로 못 띄우는 기기를 위해 알림(전체 화면/탭)도 함께 보낸다 */
+  private fun onHeard(said: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("$SAY_URI${Uri.encode(said)}")).setPackage(packageName)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     try { startActivity(intent) } catch (_: Throwable) {}
     channel(CH_HEARD, "호출어 감지", NotificationManager.IMPORTANCE_HIGH)
     val pi = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val n = Notification.Builder(this, CH_HEARD)
       .setSmallIcon(applicationInfo.icon)
-      .setContentTitle("듣고 있어요")
-      .setContentText("눌러서 말씀하세요")
+      .setContentTitle("\"$said\"")
+      .setContentText("눌러서 답을 확인하세요")
       .setContentIntent(pi)
       .setFullScreenIntent(pi, true)
       .setAutoCancel(true)
-      .setTimeoutAfter(15_000)
+      .setTimeoutAfter(30_000)
       .build()
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID_HEARD, n)
   }
