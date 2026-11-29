@@ -2,7 +2,7 @@ import type { AgentTool } from '@/agent/tool';
 import { kvGet } from '@/core/db';
 import { callProvider } from '../../../modules/assistant-bridge';
 import {
-  AUTHORITY, buildAddArgs, buildUpdateArgs, filterTxs, previewText, previousPeriod, resolveAccountPreview, summarize, won,
+  AUTHORITY, buildAddArgs, buildUpdateArgs, filterTxs, previewText, previousPeriod, summarize, won,
   type LedgerQuery, type Tx, type TxFilter,
 } from './pure';
 
@@ -50,8 +50,7 @@ const txProps = {
   amount: { type: 'integer', description: '금액(원). 9천원→9000, 1.2만원→12000' },
   date: { type: 'string', description: '날짜 YYYY-MM-DD. 생략하면 오늘' },
   time: { type: 'string', description: 'HH:MM(선택)' },
-  account: { type: 'string', description: '통장/카드 이름. 사용자가 말한 경우에만 넣는다 (생략하면 규칙→기본 통장)' },
-  category: { type: 'string', description: '분류 이름(예: 식비, 외식, 의류, 쇼핑>의류). flowledger_accounts 의 목록에 있는 이름을 쓴다' },
+  category: { type: 'string', description: '분류 이름(예: 식비, 외식, 의류, 쇼핑>의류). flowledger_categories 의 목록에 있는 이름을 쓴다' },
   merchant: { type: 'string', description: '가맹점/상호(예: 스타벅스)' },
   memo: { type: 'string' },
   tags: { type: 'string', description: '쉼표로 구분한 태그(선택)' },
@@ -75,24 +74,22 @@ const itemsProp = {
 
 export const flowledgerTools: AgentTool[] = [
   {
-    name: 'flowledger_accounts',
-    label: 'FlowLedger 통장·분류 조회',
+    name: 'flowledger_categories',
+    label: 'FlowLedger 분류·예산 조회',
     readOnly: true,
     description:
-      '가계부 앱 FlowLedger 의 통장(잔액, 기본 통장), 분류 목록, 월 예산, 통장 자동 지정 규칙을 읽는다. 앱을 열지 않고 백그라운드로 읽는다. ' +
-      '기록 전에 어떤 통장/분류가 있는지 모를 때, 또는 "내 자산이 얼마야", "통장별 잔액"을 물을 때 쓴다.',
+      '가계부 앱 FlowLedger 의 분류 목록과 월 예산을 읽는다. 앱을 열지 않고 백그라운드로 읽는다. ' +
+      '기록 전에 어떤 분류가 있는지 모를 때, 또는 "예산이 얼마야"를 물을 때 쓴다.',
     needsConfirm: false,
     inputSchema: { type: 'object', properties: {} },
-    describe: () => 'FlowLedger 통장·분류 조회',
+    describe: () => 'FlowLedger 분류·예산 조회',
     async run() {
       const today = ymd(new Date());
       const q = await query(today, today, 1);
-      const live = q.accounts.filter((a) => !a.archived);
       return {
-        source: 'FlowLedger', totalAssets: live.reduce((s, a) => s + a.balance, 0),
-        accounts: live.map((a) => ({ name: a.name, kind: a.kind, balance: a.balance, isDefault: !!a.is_default })),
+        source: 'FlowLedger',
         categories: { expense: q.categories.filter((c) => c.type === 'expense').map((c) => (c.parent ? `${c.parent}>${c.name}` : c.name)), income: q.categories.filter((c) => c.type === 'income').map((c) => c.name) },
-        budgets: q.budgets, rules: q.rules,
+        budgets: q.budgets,
       };
     },
   },
@@ -101,7 +98,7 @@ export const flowledgerTools: AgentTool[] = [
     label: 'FlowLedger 지출·수입 통계',
     readOnly: true,
     description:
-      '기간별 수입/지출 합계, 분류별 지출 비율(대분류 기준, 상위 소분류 포함), 통장별, 많이 쓴 가맹점, 가장 큰 지출, 직전 같은 기간과의 비교를 읽어 계산한다. ' +
+      '기간별 수입/지출 합계, 분류별 지출 비율(대분류 기준, 상위 소분류 포함), 많이 쓴 가맹점, 가장 큰 지출, 직전 같은 기간과의 비교를 읽어 계산한다. ' +
       '"이번 달 어디에 돈을 많이 썼어", "식비 얼마 썼어", "지난달보다 늘었어?" 같은 질문에 쓴다. 한 달이면 예산 대비 진행률도 준다. 기간은 최대 400일. ' +
       '"이번 달"은 현재 시각 기준 1일~오늘(또는 말일), "지난달"은 전달 1일~말일로 계산해 from/to 에 넣는다.',
     needsConfirm: false,
@@ -131,27 +128,27 @@ export const flowledgerTools: AgentTool[] = [
     label: 'FlowLedger 거래 내역 조회',
     readOnly: true,
     description:
-      '기간 안의 거래 목록을 조건(분류·통장·가맹점·유형·금액 범위·검색어)으로 찾는다(최대 50건, 최신순, total 은 조건에 맞는 전체 합계). ' +
+      '기간 안의 거래 목록을 조건(분류·가맹점·유형·금액 범위·검색어)으로 찾는다(최대 50건, 최신순, total 은 조건에 맞는 전체 합계). ' +
       '"스타벅스 얼마 썼지", "어제 쓴 거", 수정·삭제할 거래의 id 를 찾을 때 쓴다. 기간을 말하지 않으면 최근 30일.',
     needsConfirm: false,
     inputSchema: {
       type: 'object',
       properties: {
         ...dateProps,
-        type: { type: 'string', enum: ['expense', 'income', 'transfer'] },
-        category: { type: 'string' }, account: { type: 'string' }, merchant: { type: 'string' },
+        type: { type: 'string', enum: ['expense', 'income'] },
+        category: { type: 'string' }, merchant: { type: 'string' },
         text: { type: 'string', description: '가맹점·메모·태그·분류에서 찾을 검색어' },
         min_amount: { type: 'integer' }, max_amount: { type: 'integer' },
         limit: { type: 'integer', description: '최대 50' },
       },
     },
-    describe: (i) => `FlowLedger 거래 조회: ${[i.merchant, i.category, i.account, i.text].filter(Boolean).join(', ') || `${i.from ?? '최근 30일'}`}`,
+    describe: (i) => `FlowLedger 거래 조회: ${[i.merchant, i.category, i.text].filter(Boolean).join(', ') || `${i.from ?? '최근 30일'}`}`,
     openLink: (i) => ({ app: 'flowledger', label: 'FlowLedger에서 내역 보기', path: `list?month=${monthOf(typeof i.from === 'string' ? i.from : ymd(new Date()))}` }),
     async run(input) {
       const { from, to } = period(input);
       const q = await query(from, to);
       const f: TxFilter = {
-        category: input.category as string | undefined, account: input.account as string | undefined, merchant: input.merchant as string | undefined,
+        category: input.category as string | undefined, merchant: input.merchant as string | undefined,
         type: input.type as Tx['type'] | undefined, text: input.text as string | undefined,
         min: input.min_amount as number | undefined, max: input.max_amount as number | undefined,
       };
@@ -186,30 +183,21 @@ export const flowledgerTools: AgentTool[] = [
     name: 'flowledger_add',
     label: 'FlowLedger 거래 기록',
     description:
-      '가계부 앱 FlowLedger 에 수입/지출/이체를 기록한다. 앱을 열지 않고 바로 저장된다. ' +
-      '통장(account)은 사용자가 말했을 때만 넣는다: 말하지 않으면 앱이 자동 지정 규칙→기본 통장 순으로 고른다("카드로", "월급통장에서" 같은 말은 해당 통장 이름으로). ' +
-      '분류(category)는 내용에서 가장 알맞은 소분류/대분류를 flowledger_accounts 의 이름 중에서 고른다(모르면 생략하면 기타). ' +
-      '이체는 type=transfer 에 account(출금)와 to_account(입금)가 필요하다. 날짜를 말하지 않으면 오늘로 기록된다. 금액이 불분명하면 먼저 물어본다. ' +
+      '가계부 앱 FlowLedger 에 수입/지출을 기록한다. 앱을 열지 않고 바로 저장된다. 통장 개념은 없으니 "카드로", "현금으로" 같은 말은 무시해도 된다(필요하면 메모에). ' +
+      '분류(category)는 내용에서 가장 알맞은 소분류/대분류를 flowledger_categories 의 이름 중에서 고른다(모르면 생략하면 기타). ' +
+      '날짜를 말하지 않으면 오늘로 기록된다. 금액이 불분명하면 먼저 물어본다. ' +
       '영수증 사진이 첨부되면 가맹점·날짜·품목(items)·할인·합계를 읽어 한 건으로 기록한다: 품목 합계가 총액과 맞는지 먼저 계산하고, 안 맞으면 읽은 줄을 다시 확인하거나 사용자에게 알린다. ' +
-      '저장 후 결과의 account.balance_after 로 통장 잔액을 알려주고, 방금 건을 취소하려면 flowledger_delete 에 결과의 id 를 쓴다.',
+      '저장 후 방금 건을 취소하려면 flowledger_delete 에 결과의 id 를 쓴다.',
     needsConfirm: true,
     skipConfirm: getAutoRecord,
     inputSchema: {
       type: 'object',
-      properties: { type: { type: 'string', enum: ['expense', 'income', 'transfer'], description: '지출/수입/이체' }, ...txProps, to_account: { type: 'string', description: '이체 입금 통장' }, items: itemsProp },
+      properties: { type: { type: 'string', enum: ['expense', 'income'], description: '지출/수입' }, ...txProps, items: itemsProp },
       required: ['type', 'amount'],
     },
-    describe: (i) => `${i.type === 'expense' ? '지출' : i.type === 'income' ? '수입' : '이체'} 기록: ${Number(i.amount).toLocaleString('ko-KR')}원${i.category ? ` · ${i.category}` : ''}${i.merchant ? ` · ${i.merchant}` : ''}${i.account ? ` · ${i.account}` : ''}`,
+    describe: (i) => `${i.type === 'expense' ? '지출' : '수입'} 기록: ${Number(i.amount).toLocaleString('ko-KR')}원${i.category ? ` · ${i.category}` : ''}${i.merchant ? ` · ${i.merchant}` : ''}${i.account ? ` · ${i.account}` : ''}`,
     async preview(input) {
-      const args = buildAddArgs(input, 'preview');
-      let acc: ReturnType<typeof resolveAccountPreview>;
-      try {
-        const today = ymd(new Date());
-        acc = resolveAccountPreview(await query(today, today, 1), args);
-      } catch {
-        acc = { name: args.account ?? '(기본/규칙 통장)', source: 'unknown' };
-      }
-      return previewText(args, acc, ymd(new Date()));
+      return previewText(buildAddArgs(input, 'preview'), ymd(new Date()));
     },
     async run(input) {
       const r = await call('add', buildAddArgs(input, newReqId()));
@@ -222,7 +210,7 @@ export const flowledgerTools: AgentTool[] = [
     description: '기존 거래를 고친다(바꿀 항목만 보낸다). id 는 flowledger_transactions 결과의 id 를 그대로 쓴다(추측 금지). 후보가 여럿이면 사용자에게 어느 건인지 묻는다. 지움은 merchant/memo/tags/time 을 빈 문자열로.',
     needsConfirm: true,
     skipConfirm: getAutoRecord,
-    inputSchema: { type: 'object', properties: { id: { type: 'string' }, ...txProps, to_account: { type: 'string' }, items: { ...itemsProp, description: '품목 전체 교체(빈 배열이면 품목 삭제). 합계는 총액과 같아야 한다' } }, required: ['id'] },
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, ...txProps, items: { ...itemsProp, description: '품목 전체 교체(빈 배열이면 품목 삭제). 합계는 총액과 같아야 한다' } }, required: ['id'] },
     describe: (i) => `거래 수정 (${String(i.id).slice(0, 10)}…): ${Object.keys(i).filter((k) => k !== 'id').join(', ')}`,
     async preview(input) {
       const a = buildUpdateArgs(input);
@@ -245,34 +233,12 @@ export const flowledgerTools: AgentTool[] = [
       try {
         const q = await query('2000-01-01', ymd(new Date(Date.now() + 366 * 86_400_000)).replace(/^(\d{4})/, (y) => String(Math.min(+y, 2100))), 3000).catch(() => null);
         const t = q?.transactions.find((x) => x.id === id);
-        if (t) return `삭제할 거래:\n${t.date} · ${won(t.amount)} · ${t.category ?? ''} · ${t.merchant ?? ''} · ${t.account}\n\n삭제하면 통장 잔액도 되돌아가요.`;
+        if (t) return `삭제할 거래:\n${t.date} · ${won(t.amount)} · ${t.category ?? ''} · ${t.merchant ?? ''}`;
       } catch { /* 아래 기본 문구 */ }
-      return `거래 ${id.slice(0, 12)} 를 삭제해요. 통장 잔액도 되돌아가요.`;
+      return `거래 ${id.slice(0, 12)} 를 삭제해요.`;
     },
     async run(input) {
       return { source: 'FlowLedger', ...(await call('delete', { id: String(input.id) })) };
     },
-  },
-  {
-    name: 'flowledger_add_rule',
-    label: 'FlowLedger 통장 자동 지정 규칙 추가',
-    description: '"넷플릭스는 앞으로 카드통장으로"처럼, 가맹점/메모/분류에 keyword 가 들어간 거래를 자동으로 특정 통장에 기록하는 규칙을 만든다. match: merchant|category|memo|any(기본 any).',
-    needsConfirm: true,
-    inputSchema: { type: 'object', properties: { keyword: { type: 'string' }, account: { type: 'string' }, match: { type: 'string', enum: ['merchant', 'category', 'memo', 'any'] } }, required: ['keyword', 'account'] },
-    describe: (i) => `통장 규칙 추가: "${i.keyword}" → ${i.account}`,
-    async preview(i) { return `"${i.keyword}" 이(가) 들어간 ${i.match && i.match !== 'any' ? i.match : '가맹점·메모·분류'} 거래는 앞으로 "${i.account}" 통장에 기록돼요.`; },
-    async run(i) {
-      if (typeof i.keyword !== 'string' || !i.keyword.trim() || typeof i.account !== 'string' || !i.account.trim()) throw new Error('keyword 와 account 가 필요해요');
-      return { source: 'FlowLedger', ...(await call('add_rule', { keyword: i.keyword.trim().slice(0, 60), account: i.account.trim().slice(0, 60), match: i.match })) };
-    },
-  },
-  {
-    name: 'flowledger_delete_rule',
-    label: 'FlowLedger 통장 규칙 삭제',
-    description: 'flowledger_accounts 결과의 규칙 id 로 통장 자동 지정 규칙을 삭제한다.',
-    needsConfirm: true,
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-    describe: () => '통장 규칙 삭제',
-    async run(i) { return { source: 'FlowLedger', ...(await call('delete_rule', { id: String(i.id) })) }; },
   },
 ];

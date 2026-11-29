@@ -20,7 +20,7 @@ export const CATALOG: CatalogApp[] = [
   {
     id: 'flowledger', pkg: 'com.hwetj.flowledger', name: 'FlowLedger', tagline: '가계부 · 자산 기록', emoji: '💰', openUrl: 'flowledger://', needs: '최신 버전, 한 번 실행',
     read: ['기간별 수입·지출 통계(분류 비율, 전월 비교)', '거래 내역·구매 품목 검색'],
-    write: ['수입·지출·이체 기록 (앱을 열지 않고 바로)', '거래 수정·삭제', '자동 지정 규칙'],
+    write: ['수입·지출 기록 (앱을 열지 않고 바로)', '거래 수정·삭제'],
     examples: ['점심 9천원 먹었어', '이번 달 어디에 돈 많이 썼어?', '국민카드로 3만원 옷 샀어'],
   },
   {

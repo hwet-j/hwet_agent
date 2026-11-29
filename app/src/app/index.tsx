@@ -46,7 +46,7 @@ type Item =
   | { key: string; kind: 'link'; link: OpenLink };
 
 const META = new Map<string, AgentTool>([...builtinTools, ...allIntegrationTools()].map((t) => [t.name, t]));
-const QUICK = ['오늘 일정', '이번 달 지출', '오늘 약 먹었나?', '이번 달 미납', '남은 할 일', '통장 잔액'];
+const QUICK = ['오늘 일정', '이번 달 지출', '오늘 약 먹었나?', '이번 달 미납', '남은 할 일', '오늘 한눈에'];
 const SUGGESTIONS = [
   '이번 주 일정 알려줘',
   '저번 달 월 수입 알려줘',
