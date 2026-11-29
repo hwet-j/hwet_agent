@@ -28,6 +28,18 @@ class WakeWordModule : Module() {
 
     Function("isRunning") { WakeWordService.running }
 
+    /** 실제로 듣는 중인지 (켜져 있어도 충전 중이 아니거나 쉬는 시간이면 false) */
+    Function("isListening") { WakeWordService.listening }
+
+    /** 쉬는 조건: 충전 중에만 듣기 / 쉬는 시간(분 단위, 0시부터) */
+    Function("setPolicy") { chargingOnly: Boolean, quiet: Boolean, quietStart: Int, quietEnd: Int ->
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      ctx.getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit()
+        .putBoolean("chargingOnly", chargingOnly).putBoolean("quiet", quiet)
+        .putInt("quietStart", quietStart).putInt("quietEnd", quietEnd).apply()
+      null
+    }
+
     /** threshold: 낮을수록 잘 깨어나지만 오탐이 늘어요 (기본 0.25) */
     Function("start") { threshold: Double ->
       val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
