@@ -1,6 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import * as Notifications from 'expo-notifications';
-import * as Speech from 'expo-speech';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,8 +25,6 @@ import type { AgentTool, OpenLink } from '@/agent/tool';
 import { builtinTools } from '@/builtin/tools';
 import { RichText } from '@/components/rich-text';
 import { VoiceOverlay } from '@/components/voice-overlay';
-import { takeSentences } from '@/voice/sentencesPure';
-import { toSpeech } from '@/voice/speechText';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { logActivity } from '@/core/activity';
@@ -142,7 +139,6 @@ export default function ChatScreen() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   /** 호출어로 받은 답을 읽은 뒤 이어서 듣는 중 (조용하면 자동으로 닫힘) */
   const [followUp, setFollowUp] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
   const historyRef = useRef<History>([]);
   const busyRef = useRef(false);
@@ -293,54 +289,21 @@ export default function ChatScreen() {
     }
   }, [lastResponse, send]);
 
-  // 호출어("Hey Puppet")로 듣고 온 말: 바로 비서에게 보내고, 설정에 따라 답을 소리로 읽어 준다
+  // 호출어("Hey Puppet")로 듣고 온 말: 채팅이 아니라 음성 화면을 열어 바로 답하고 목소리로 읽어 준다
   const saidRef = useRef('');
+  const [wakeSay, setWakeSay] = useState('');
   useEffect(() => {
     if (typeof say !== 'string' || !say.trim()) return;
     const text = say.trim();
     router.setParams({ say: '' });
     if (saidRef.current === text) return;
     saidRef.current = text;
-    queueMicrotask(async () => {
-      const vs = await getVoiceSettings();
-      const ttsOn = vs.tts;
-      let buf = '';
-      let spoke = false;
-      let pending = 0;
-      let finished = false;
-      // 다 읽고 나면 (대화 모드가 켜져 있으면) 호출어 없이 이어서 말할 수 있게 듣기 시작한다
-      const afterSpeech = () => {
-        setSpeaking(false);
-        if (vs.relisten) {
-          setFollowUp(true);
-          setVoiceOpen(true);
-        }
-      };
-      const speak = (sentence: string) => {
-        spoke = true;
-        pending++;
-        setSpeaking(true);
-        const done = () => {
-          pending--;
-          if (finished && pending <= 0) afterSpeech();
-        };
-        Speech.speak(toSpeech(sentence), { language: 'ko-KR', onDone: done, onStopped: done, onError: done });
-      };
-      // 답이 오는 대로 첫 문장부터 읽는다
-      const a = await send(text, ttsOn ? (d) => {
-        buf += d;
-        const r = takeSentences(buf);
-        buf = r.rest;
-        r.sentences.forEach(speak);
-      } : undefined);
-      if (!a) return;
-      if (!ttsOn) return afterSpeech();
-      takeSentences(buf, true).sentences.forEach(speak);
-      if (!spoke) speak(a);
-      finished = true;
-      if (pending <= 0) afterSpeech();
+    queueMicrotask(() => {
+      setWakeSay(text);
+      setFollowUp(true);
+      setVoiceOpen(true);
     });
-  }, [say, send]);
+  }, [say]);
 
   const items = useMemo(() => toItems(history), [history]);
   const listRef = useRef<FlatList<Item>>(null);
@@ -461,18 +424,6 @@ export default function ChatScreen() {
               );
             }}
           />
-          {speaking && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="읽기 멈추기"
-              onPress={() => {
-                Speech.stop();
-                setSpeaking(false);
-              }}
-              style={[styles.errorBar, { backgroundColor: theme.accent + '22' }]}>
-              <ThemedText type="smallBold">■ 읽는 중이에요. 눌러서 멈추기</ThemedText>
-            </Pressable>
-          )}
           {error && (
             <View style={[styles.errorBar, { backgroundColor: theme.danger + '1A' }]}>
               <ThemedText type="small" style={[styles.flex, { color: theme.danger }]}>
@@ -541,7 +492,7 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <VoiceOverlay visible={voiceOpen} closeOnSilence={followUp} onClose={() => { setVoiceOpen(false); setFollowUp(false); }} onSubmit={(t, onText) => send(t, onText)} settings={voiceSettings} />
+      <VoiceOverlay visible={voiceOpen} closeOnSilence={followUp} autoText={wakeSay} onClose={() => { setVoiceOpen(false); setFollowUp(false); setWakeSay(''); saidRef.current = ''; }} onSubmit={(t, onText) => send(t, onText)} settings={wakeSay ? { ...voiceSettings, tts: true } : voiceSettings} />
     </ThemedView>
   );
 }

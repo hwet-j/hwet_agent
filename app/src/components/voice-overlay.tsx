@@ -16,7 +16,7 @@ type Phase = 'listening' | 'thinking' | 'answer' | 'error';
  * 음성 모드: 듣기 → (자동 전송) → 생각 중 → 답변 표시 + 음성으로 읽기 → (설정에 따라) 다시 듣기.
  * onSubmit 은 말한 내용을 비서에게 보내고 최종 답변 텍스트를 돌려준다.
  */
-export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSilence = false }: {
+export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSilence = false, autoText = '' }: {
   visible: boolean;
   onClose: () => void;
   /** onText: 답변 글자가 도착하는 대로 받는 콜백 (첫 문장부터 읽기 위함) */
@@ -24,6 +24,8 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
   settings: VoiceSettings;
   /** 이어 말하기용: 아무 말도 없으면 자동으로 닫는다 */
   closeOnSilence?: boolean;
+  /** 호출어로 이미 인식한 말: 있으면 듣지 않고 바로 비서에게 보내 답한다 */
+  autoText?: string;
 }) {
   const theme = useTheme();
   const [phase, setPhase] = useState<Phase>('listening');
@@ -103,8 +105,12 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
       queueMicrotask(() => {
         setHeard('');
         setAnswer('');
-        setPhase('listening');
-        voiceRef.current?.start();
+        if (autoText) {
+          void handleFinal(autoText);
+        } else {
+          setPhase('listening');
+          voiceRef.current?.start();
+        }
       });
     } else {
       Speech.stop();
