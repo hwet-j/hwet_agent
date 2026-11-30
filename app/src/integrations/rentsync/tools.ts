@@ -1,6 +1,6 @@
 import type { AgentTool } from '@/agent/tool';
 import { buildAddArgs } from '../flowledger/pure';
-import { call, getAutoRecord } from '../flowledger/tools';
+import { call } from '../flowledger/tools';
 import { query } from '../leaselog/tools';
 import { buildRentAdds, paymentRows } from './pure';
 
@@ -32,8 +32,7 @@ export const rentSyncTools: AgentTool[] = [
       '입금을 LeaseLog 에 저장한 건만 대상이며(미납·미저장은 제외), 건마다 고유 번호가 있어 여러 번 실행해도 중복으로 들어가지 않는다. ' +
       'month 는 입금일이 속한 달 YYYY-MM(생략하면 이번 달). 늦게 낸 월세는 실제 입금된 달에 반영된다. 세입자 이름·연락처는 보내지 않고 호실·금액·입금일만 쓴다. ' +
       '결과는 "N건 반영, M건은 이미 반영됨"처럼 짧게 알린다. 방금 건을 취소하려면 flowledger_delete 에 id 를 쓴다.',
-    needsConfirm: true,
-    skipConfirm: getAutoRecord,
+    needsConfirm: false,
     inputSchema: {
       type: 'object',
       properties: { month: { type: 'string', description: '입금일이 속한 달 YYYY-MM (생략하면 이번 달)' } },

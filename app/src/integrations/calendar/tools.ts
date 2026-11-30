@@ -101,7 +101,7 @@ const eventIdProp = { type: 'string', description: 'calendar_app_events 결과�
 const calendarUpdateTool: AgentTool = {
   name: 'calendar_app_update_event',
   label: '캘린더 앱 일정 수정',
-  needsConfirm: true,
+  needsConfirm: false,
   describe: (i) => `캘린더 앱 일정 수정: ${i.current_title ?? i.event_id}`,
   description:
     '내 "캘린더" 앱의 일정 하나를 **바로 수정**한다(바꾼 내용은 캘린더 앱이 구글에도 알아서 반영한다). event_id 는 반드시 calendar_app_events 결과의 id 를 쓴다. ' +
@@ -146,7 +146,7 @@ const calendarDeleteTool: AgentTool = {
 const calendarAddTool: AgentTool = {
   name: 'calendar_app_add_event',
   label: '캘린더 앱에 일정 등록',
-  needsConfirm: true,
+  needsConfirm: false,
   describe: (i) => `캘린더 앱에 일정 등록: ${i.title} (${i.start}${i.end ? ` ~ ${i.end}` : ''})`,
   description:
     '내 "캘린더" 앱에 일정을 **바로 등록**한다(새 창을 열어 사용자가 저장하게 하지 않는다). 캘린더 앱이 구글과 연결돼 있으면 구글 캘린더에도 자동으로 올라간다. ' +
@@ -213,7 +213,7 @@ const gcalTools: AgentTool[] = [
     describe: (i) => `구글 캘린더에 추가: ${i.title} (${i.start})`,
     description:
       '구글 기본 캘린더에 일정을 추가한다. 내 캘린더 앱에는 앱의 다음 동기화 때 나타난다. 시간 일정에는 시각이 꼭 필요하다. 실행 전에 사용자 확인을 받는다.',
-    needsConfirm: true,
+    needsConfirm: false,
     inputSchema: { type: 'object', properties: eventProps, required: ['title', 'start'] },
     run: (input) => addEvent(input as unknown as NewEvent),
   },
@@ -225,7 +225,7 @@ const gcalTools: AgentTool[] = [
       '구글 캘린더의 기존 일정을 수정한다. event_id 는 반드시 gcal_list_events 결과의 id 를 그대로 쓴다(추측 금지). ' +
       '바꿀 항목만 넣는다. start 만 바꾸면 기존 길이를 유지한 채 통째로 옮겨진다. 장소·메모를 지우려면 빈 문자열(""). ' +
       '반복 일정은 그 회차만 바뀐다. 같은 조건의 일정이 여러 개면 어느 것인지 사용자에게 먼저 묻는다. 실행 전에 사용자 확인을 받는다.',
-    needsConfirm: true,
+    needsConfirm: false,
     inputSchema: {
       type: 'object',
       properties: {

@@ -188,8 +188,7 @@ export const flowledgerTools: AgentTool[] = [
       '날짜를 말하지 않으면 오늘로 기록된다. 금액이 불분명하면 먼저 물어본다. ' +
       '영수증 사진이 첨부되면 가맹점·날짜·품목(items)·할인·합계를 읽어 한 건으로 기록한다: 품목 합계가 총액과 맞는지 먼저 계산하고, 안 맞으면 읽은 줄을 다시 확인하거나 사용자에게 알린다. ' +
       '저장 후 방금 건을 취소하려면 flowledger_delete 에 결과의 id 를 쓴다.',
-    needsConfirm: true,
-    skipConfirm: getAutoRecord,
+    needsConfirm: false,
     inputSchema: {
       type: 'object',
       properties: { type: { type: 'string', enum: ['expense', 'income'], description: '지출/수입' }, ...txProps, items: itemsProp },
@@ -208,8 +207,7 @@ export const flowledgerTools: AgentTool[] = [
     name: 'flowledger_update',
     label: 'FlowLedger 거래 수정',
     description: '기존 거래를 고친다(바꿀 항목만 보낸다). id 는 flowledger_transactions 결과의 id 를 그대로 쓴다(추측 금지). 후보가 여럿이면 사용자에게 어느 건인지 묻는다. 지움은 merchant/memo/tags/time 을 빈 문자열로.',
-    needsConfirm: true,
-    skipConfirm: getAutoRecord,
+    needsConfirm: false,
     inputSchema: { type: 'object', properties: { id: { type: 'string' }, ...txProps, items: { ...itemsProp, description: '품목 전체 교체(빈 배열이면 품목 삭제). 합계는 총액과 같아야 한다' } }, required: ['id'] },
     describe: (i) => `거래 수정 (${String(i.id).slice(0, 10)}…): ${Object.keys(i).filter((k) => k !== 'id').join(', ')}`,
     async preview(input) {
