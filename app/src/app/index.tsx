@@ -1,3 +1,4 @@
+import { LauncherNative } from '../../modules/launcher';
 import type Anthropic from '@anthropic-ai/sdk';
 import * as Notifications from 'expo-notifications';
 import * as Clipboard from 'expo-clipboard';
@@ -100,9 +101,18 @@ async function openAppLink(link: OpenLink) {
     link.app === 'leaselog' ? buildLeaselogLink('show', link.input) : link.app === 'calendar' ? buildCalendarShowLink(link.date) : `${link.app}://${link.path}`;
   try {
     await Linking.openURL(url);
+    return;
   } catch {
-    Alert.alert('앱을 열 수 없어요', `${link.app === 'leaselog' ? 'LeaseLog' : link.app === 'calendar' ? '캘린더' : link.app === 'routinelog' ? 'RoutineLog' : 'FlowLedger'} 앱이 설치되어 있는지 확인해 주세요.`);
+    /* 아래에서 앱 자체를 실행해 본다 */
   }
+  // 화면 연결이 안 되는 경우(앱이 구버전이거나 해당 화면 주소를 모를 때)라도 앱은 열어 준다
+  const pkg = { leaselog: 'com.rentmanager.app', calendar: 'com.hwetj.calendar', routinelog: 'com.hwetj.routinelog', flowledger: 'com.hwetj.flowledger' }[link.app];
+  try {
+    if (LauncherNative?.launchApp(pkg)) return;
+  } catch {
+    /* 아래 안내 */
+  }
+  Alert.alert('앱을 열 수 없어요', `${link.app === 'leaselog' ? 'LeaseLog' : link.app === 'calendar' ? '캘린더' : link.app === 'routinelog' ? 'RoutineLog' : 'FlowLedger'} 앱이 설치되어 있는지 확인해 주세요.`);
 }
 
 async function askConfirm(tool: AgentTool, input: Record<string, unknown>): Promise<boolean> {

@@ -10,8 +10,6 @@ import { Spacing } from '@/constants/theme';
 import { clearMemories, forgetMemories, loadMemories } from '@/agent/memory';
 import type { Memory } from '@/agent/memoryPure';
 import { applyBriefing } from '@/core/briefing';
-import { kvSet } from '@/core/db';
-import { getAutoRecord } from '@/integrations/flowledger/tools';
 import { getPolicy, getSensitivity, openFullScreenSettings, savePolicy, setSensitivity, type Sensitivity, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
 import { WakeTest } from '@/components/wake-test';
 import { ago } from '@/integrations/statusPure';
@@ -45,7 +43,6 @@ export default function SettingsScreen() {
   const [minute, setMinute] = useState('0');
   const [gConnected, setGConnected] = useState(false);
   const [gEmail, setGEmail] = useState<string | null>(null);
-  const [autoRecord, setAutoRecord] = useState(false);
   const [brief, setBrief] = useState(true);
   const [web, setWeb] = useState(true);
   const [voice, setVoice] = useState<VoiceSettings>({ tts: true, relisten: false, openListen: false });
@@ -75,7 +72,6 @@ export default function SettingsScreen() {
   const googleLogin = useGoogleLogin();
 
   useEffect(() => {
-    getAutoRecord().then(setAutoRecord);
     getBriefReply().then(setBrief);
     getVoiceSettings().then(setVoice);
   }, []);
@@ -183,22 +179,6 @@ export default function SettingsScreen() {
             ) : (
               <Button title="구글 계정 연결" disabled={!GOOGLE_CLIENT_ID} onPress={connectGoogle} />
             )}
-          </Section>
-
-          <Section collapsible defaultOpen={false}
-            title="가계부 (FlowLedger)"
-            hint="가계부 기록·수정은 기본적으로 저장 전에 한 번 확인을 받아요. 켜면 확인 없이 바로 저장하고, 잘못 기록해도 '방금 거 취소해줘'로 되돌릴 수 있어요. 삭제는 항상 확인해요."
-          >
-            <View style={styles.row}>
-              <ThemedText style={styles.flex}>확인 없이 바로 저장</ThemedText>
-              <Switch
-                value={autoRecord}
-                onValueChange={async (v) => {
-                  setAutoRecord(v);
-                  await kvSet('flowledger_auto', v ? '1' : '0');
-                }}
-              />
-            </View>
           </Section>
 
           <Section collapsible defaultOpen={false} title="기억" hint={'"기억해 줘"라고 말하면 비서가 알아 두고 다음 대화부터 반영해요. 비밀번호·카드번호 같은 민감한 정보는 저장하지 않아요. 여기서 보고 지울 수 있어요.'}>
