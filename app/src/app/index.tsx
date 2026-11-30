@@ -128,7 +128,7 @@ async function askConfirm(tool: AgentTool, input: Record<string, unknown>): Prom
   return new Promise((resolve) => {
     Alert.alert(
       `${tool.label} 실행할까요?`,
-      (detail ?? JSON.stringify(input, null, 2)).slice(0, 800),
+      `${(detail ?? JSON.stringify(input, null, 2)).slice(0, 760)}\n\n※ 이번 요청에서 같은 종류의 작업이 더 있으면 이 승인으로 모두 진행해요.`,
       [
         { text: '거부', style: 'cancel', onPress: () => resolve(false) },
         { text: '실행', onPress: () => resolve(true) },

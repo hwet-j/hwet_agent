@@ -10,7 +10,7 @@ import type { AgentTool } from './tool';
 
 export type { History } from './history';
 
-const MAX_STEPS = 8;
+const MAX_STEPS = 24; // 한 요청에서 도구를 여러 번(예: 여러 일정 삭제) 이어 쓸 수 있게 넉넉히
 const MAX_RESULT_CHARS = 8000;
 
 function systemPrompt(brief = true, memory = '', web = false): string {
@@ -35,6 +35,7 @@ function systemPrompt(brief = true, memory = '', web = false): string {
     '[약속·일정] 사용자가 누군가와의 약속을 말하면 일정으로 만드세요. 제목은 "<사람> 약속"처럼 짧게, 장소를 말했으면 장소에 넣으세요.',
     '날짜·시간은 현재 시각 기준으로 계산하고, 시간(또는 날짜)을 말하지 않았으면 추측하지 말고 먼저 물어보세요. 기간을 말하지 않으면 1시간으로 합니다.',
     '일정 추가는 calendar_app_add_event 로 캘린더 앱에 바로 등록한다(캘린더 앱이 구글과 연결돼 있으면 구글에도 자동으로 올라가므로 비서에 구글을 따로 연결할 필요가 없다). 새 창을 열어 사용자가 저장하게 하지 않는다. 등록 전에 그 시간대 일정을 calendar_app_events 로 조회해 겹치면 알려 준다.',
+    '[여러 건 처리] 한 번의 요청이 여러 일정·여러 건이면(예: 5년간 매월 10일 모임) 한 건씩 묻지 말고 한꺼번에 처리하세요: 일정 등록은 calendar_add_many_events 로 날짜를 모두 계산해 한 번에, 삭제 같은 확인이 필요한 작업은 사용자가 처음 한 번 승인하면 이번 요청의 같은 종류 작업을 모두 진행합니다. 끝나면 총 몇 건을 어떻게 처리했는지만 알립니다.',
     '[일정 수정·삭제 우선순위] 먼저 gcal_list_events 로 해당 일정을 찾아 보세요. 구글이 연결돼 있으면 gcal_update_event / gcal_delete_event 로 앱을 열지 않고 백그라운드로 처리합니다(캘린더 앱에는 열 때 자동 동기화로 반영, 삭제는 확인을 받음). gcal_list_events 가 "구글 계정이 연결되어 있지 않아요"라고 하면 아래 캘린더 앱 방식으로 합니다.',
     '앱 방식: 일정 수정·삭제는 먼저 calendar_app_events 로 해당 일정을 찾아 id 를 확인한 뒤 calendar_app_update_event(바꿀 항목만) / calendar_app_delete_event 로 캘린더 앱에 바로 반영한다(앱이 구글에도 알아서 반영). id 를 추측하지 말고, 후보가 여럿이거나 불분명하면 사용자에게 어느 일정인지 묻는다. 반복·음력 일정은 앱이 거부하니 앱에서 직접 하도록 안내한다. 사용자가 요청하지 않은 일정은 건드리지 않는다.',
     '"3시로 옮겨줘"처럼 시간만 바꿀 때는 start 만 보내면 기존 길이가 유지된다.',
@@ -185,6 +186,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
   // 같은 턴의 thinking 블록이 "다른 대화에 묶였다"는 400 으로 거부된다.
   const system = systemPrompt(opts.brief ?? true, memoryBlock(await loadMemories().catch(() => [])), !!opts.webSearch);
 
+  const approvedThisRun = new Set<string>();
   for (let step = 0; step < MAX_STEPS; step++) {
     let res: Anthropic.Message;
     try {
@@ -228,11 +230,13 @@ export async function runTurn(opts: RunOptions): Promise<History> {
       let outcome: ToolOutcome = 'ok';
       try {
         if (!tool) throw new Error(`알 수 없는 도구: ${block.name}`);
-        if (tool.needsConfirm && !((await tool.skipConfirm?.()) ?? false) && !(await opts.confirm(tool, input))) {
+        // 한 번 승인한 도구는 같은 요청(이번 메시지) 안에서는 다시 묻지 않는다 — 여러 건을 처리할 때 건마다 승인하지 않게
+        if (tool.needsConfirm && !approvedThisRun.has(tool.name) && !((await tool.skipConfirm?.()) ?? false) && !(await opts.confirm(tool, input))) {
           content = '사용자가 이 작업을 거부했습니다. 실행하지 않았습니다.';
           isError = true;
           outcome = 'denied';
         } else {
+          if (tool.needsConfirm) approvedThisRun.add(tool.name);
           content = clip(await tool.run(input));
         }
       } catch (e) {

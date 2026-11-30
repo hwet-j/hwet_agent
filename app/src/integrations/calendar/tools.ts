@@ -177,6 +177,46 @@ const calendarAddTool: AgentTool = {
   },
 };
 
+
+/** 같은 일정을 여러 날짜에 한꺼번에 등록한다(예: 5년 동안 매월 10일 모임). 구글 연결 필요 */
+const calendarAddManyTool: AgentTool = {
+  name: 'calendar_add_many_events',
+  label: '일정 여러 개 한꺼번에 등록',
+  needsConfirm: false,
+  describe: (i) => `일정 ${Array.isArray(i.events) ? i.events.length : 0}개 한꺼번에 등록`,
+  description:
+    '반복되는 일정을 여러 날짜에 한 번에 등록한다("앞으로 5년 동안 매월 10일 모임", "매주 월요일 운동 1년"). 날짜는 직접 계산해서 events 에 모두 넣는다(최대 120개). ' +
+    '묻지 않고 바로 등록하고, 결과로 등록한 개수만 한두 문장으로 알린다. 구글 계정이 연결돼 있어야 하며(없으면 오류), 캘린더 앱에는 열 때 자동으로 나타난다. ' +
+    '같은 일정을 중복 등록하지 않도록, 이미 있는 달은 calendar_app_events 로 확인해 빼도 된다. ' + dateTimeNote,
+  inputSchema: {
+    type: 'object',
+    properties: { events: { type: 'array', maxItems: 120, items: { type: 'object', properties: eventProps, required: ['title', 'start'] } } },
+    required: ['events'],
+  },
+  async run(input) {
+    const list = Array.isArray(input.events) ? (input.events as NewEvent[]) : [];
+    if (!list.length) throw new Error('events 가 비어 있어요');
+    if (list.length > 120) throw new Error('한 번에 최대 120개까지만 등록할 수 있어요. 나눠서 요청해 주세요.');
+    if (!(await isGoogleConnected().catch(() => false))) throw new Error('여러 개를 한꺼번에 등록하려면 비서 설정에서 구글 계정을 연결해야 해요.');
+    let added = 0;
+    const failed: string[] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < list.length) {
+        const i = next++;
+        try {
+          await addEvent(list[i]);
+          added++;
+        } catch (e) {
+          failed.push(`${list[i]?.start ?? i}: ${e instanceof Error ? e.message : '실패'}`);
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    return { source: '구글 캘린더(백그라운드)', total: list.length, added, failed: failed.slice(0, 10), note: '캘린더 앱에는 열 때 자동으로 나타나요.' };
+  },
+};
+
 const calendarAppTool: AgentTool = {
   name: 'calendar_app_new_event',
   label: '캘린더 앱에서 새 일정 열기',
@@ -290,10 +330,10 @@ const gcalTools: AgentTool[] = [
 
 /** 일정 조회·등록·수정·삭제는 모두 캘린더 앱 하나로 한다(앱이 구글과 연결돼 있으면 알아서 동기화). 구글 직접 도구(gcal_*)는 이전 대화 기록의 이름 표시용으로만 남긴다. */
 export async function calendarTools(): Promise<AgentTool[]> {
-  return [calendarAddTool, calendarUpdateTool, calendarDeleteTool, calendarAppTool, calendarAppEventsTool];
+  return [calendarAddTool, calendarAddManyTool, calendarUpdateTool, calendarDeleteTool, calendarAppTool, calendarAppEventsTool];
 }
 
 /** 연결 여부와 무관한 전체 도구 목록 (기록·채팅에서 이름으로 라벨을 찾을 때) */
 export function allCalendarTools(): AgentTool[] {
-  return [calendarAddTool, calendarUpdateTool, calendarDeleteTool, calendarAppTool, calendarAppEventsTool, ...gcalTools];
+  return [calendarAddTool, calendarAddManyTool, calendarUpdateTool, calendarDeleteTool, calendarAppTool, calendarAppEventsTool, ...gcalTools];
 }
