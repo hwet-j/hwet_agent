@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { fetch as expoFetch } from 'expo/fetch';
 
+import { createApprovalGate } from './approvalGate';
 import { kindOf, statusOf, summarize, type ToolOutcome } from './activityPure';
 import { stripThinking, type History } from './history';
 import { loadMemories } from './memory';
@@ -186,7 +187,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
   // 같은 턴의 thinking 블록이 "다른 대화에 묶였다"는 400 으로 거부된다.
   const system = systemPrompt(opts.brief ?? true, memoryBlock(await loadMemories().catch(() => [])), !!opts.webSearch);
 
-  const approvedThisRun = new Set<string>();
+  const allowed = createApprovalGate(opts.confirm);
   for (let step = 0; step < MAX_STEPS; step++) {
     let res: Anthropic.Message;
     try {
@@ -231,12 +232,11 @@ export async function runTurn(opts: RunOptions): Promise<History> {
       try {
         if (!tool) throw new Error(`알 수 없는 도구: ${block.name}`);
         // 한 번 승인한 도구는 같은 요청(이번 메시지) 안에서는 다시 묻지 않는다 — 여러 건을 처리할 때 건마다 승인하지 않게
-        if (tool.needsConfirm && !approvedThisRun.has(tool.name) && !((await tool.skipConfirm?.()) ?? false) && !(await opts.confirm(tool, input))) {
+        if (!(await allowed(tool, input))) {
           content = '사용자가 이 작업을 거부했습니다. 실행하지 않았습니다.';
           isError = true;
           outcome = 'denied';
         } else {
-          if (tool.needsConfirm) approvedThisRun.add(tool.name);
           content = clip(await tool.run(input));
         }
       } catch (e) {
