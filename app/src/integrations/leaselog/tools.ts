@@ -4,7 +4,7 @@ import type { AgentTool } from '@/agent/tool';
 import { bridge } from '../bridge';
 import { readSnapshot } from '../snapshot';
 import { pickLeaselog } from '../snapshotPure';
-import { buildLeaselogLink, buildLeaselogQueryLink, QUERY_WHATS, REPAIR_KINDS, screenForQuery, SHOW_SCREENS, type LeaselogOp } from './pure';
+import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaselogQueryLink, QUERY_WHATS, REPAIR_KINDS, screenForQuery, SHOW_SCREENS, type LeaselogOp } from './pure';
 
 async function open(op: LeaselogOp, input: Record<string, unknown>, what: string) {
   const url = buildLeaselogLink(op, input); // 입력 검증 실패 시 여기서 예외 → 비서가 사용자에게 설명
@@ -20,6 +20,30 @@ async function open(op: LeaselogOp, input: Record<string, unknown>, what: string
         ? 'LeaseLog 에서 요청한 화면을 열었어요.'
         : `LeaseLog 에서 ${what} 확인 화면을 열었어요. 사용자가 내용을 확인하고 저장해야 반영됩니다. 아직 저장되지 않았어요.`,
   };
+}
+
+
+/** 납부·수리를 폼 없이 바로 저장한다: LeaseLog 를 잠깐 열어 저장하게 하고 결과를 기다린다(저장은 LeaseLog 가 하고, 사용자가 저장 버튼을 누를 필요가 없다) */
+async function saveAuto(op: 'record_payment' | 'register_repair', input: Record<string, unknown>, label: string) {
+  const { id, url } = buildLeaselogAutoLink(op, input); // 입력 검증 실패 시 여기서 예외
+  const reply = bridge.wait(id, 'leaselog', 25_000);
+  reply.catch(() => {});
+  try {
+    await Linking.openURL(url);
+  } catch {
+    bridge.cancel(id);
+    throw new Error('LeaseLog 앱을 열 수 없어요. 설치되어 있는지, 이 기능을 지원하는 버전(1.11.0 이상)인지 확인해 주세요.');
+  }
+  try {
+    const r = await reply;
+    if (!r.ok) throw new Error(`LeaseLog 에 ${label} 을(를) 저장하지 못했어요: ${r.error ?? '알 수 없는 오류'}`);
+    return { source: 'LeaseLog', saved: true, ...(r.data as object) };
+  } catch (e) {
+    if (e instanceof Error && e.message === 'timeout') {
+      throw new Error(`LeaseLog 에서 응답이 없어요. LeaseLog 를 1.11.0 이상으로 업데이트했는지 확인해 주세요(구버전이면 확인 화면이 열려 있고 저장되지 않았을 수 있어요). 저장됐다고 말하지 마세요.`);
+    }
+    throw e;
+  }
 }
 
 /** LeaseLog 에 조회를 요청하고, LeaseLog 가 비서로 돌려보내는 결과를 기다린다 (잠깐 LeaseLog 로 갔다가 자동으로 돌아옴) */
@@ -123,10 +147,9 @@ export const leaselogTools: AgentTool[] = [
   {
     name: 'leaselog_record_payment',
     label: 'LeaseLog 월세 납부 기록',
-    handoff: true,
-    describe: (i) => `납부 입력 화면 열기: ${i.room} ${Number(i.amount).toLocaleString('ko-KR')}원${i.paid_on ? ` (${i.paid_on})` : ''}`,
+        describe: (i) => `납부 기록: ${i.room} ${Number(i.amount).toLocaleString('ko-KR')}원${i.paid_on ? ` (${i.paid_on})` : ''}`,
     description:
-      '월세 앱 LeaseLog 에서 호실의 월세 납부(입금)를 기록하는 확인 화면을 연다. 자동 저장되지 않고 사용자가 LeaseLog 에서 확인 후 저장해야 한다. ' +
+      '월세 앱 LeaseLog 에 호실의 월세 납부(입금)를 바로 저장한다(확인 화면 없이). 결과의 saved 가 true 일 때만 "기록했어요"라고 알리고, 호실·월분·금액·남은 금액을 한 줄로 알린다. ' +
       '호실과 금액은 반드시 필요하므로 사용자가 말하지 않았으면 먼저 물어본다. 금액은 원 단위 정수로 변환한다(45만원 → 450000). ' +
       '날짜를 말하지 않았으면 paid_on 을 생략한다(오늘). 몇 월분인지 말했을 때만 period 를 넣는다(생략하면 가장 오래된 미납월).',
     needsConfirm: false, // 확인은 LeaseLog 화면에서 (호실·월분·남은 금액을 보며) 한다
@@ -141,15 +164,14 @@ export const leaselogTools: AgentTool[] = [
       },
       required: ['room', 'amount'],
     },
-    run: (input) => open('record_payment', input, '납부 등록'),
+    run: (input) => saveAuto('record_payment', input, '납부'),
   },
   {
     name: 'leaselog_register_repair',
     label: 'LeaseLog 수리·하자 등록',
-    handoff: true,
-    describe: (i) => `수리·하자 등록 화면 열기: ${i.title}${i.room ? ` (${i.room})` : i.building ? ` (${i.building} 공용)` : ''}`,
+        describe: (i) => `수리·하자 등록: ${i.title}${i.room ? ` (${i.room})` : i.building ? ` (${i.building} 공용)` : ''}`,
     description:
-      '월세 앱 LeaseLog 에 호실의 하자·수리 요청을 기록하는 등록 화면을 연다. 자동 저장되지 않고 사용자가 LeaseLog 에서 확인 후 저장해야 한다. ' +
+      '월세 앱 LeaseLog 에 호실의 하자·수리 요청을 바로 저장한다(확인 화면 없이). 결과의 saved 가 true 일 때만 "등록했어요"라고 알린다. ' +
       '"101호 보일러 고장났대", "1층 현관 등 나갔어"처럼 말하면 title 은 짧게(예: "보일러 고장"), kind 는 가장 가까운 분류, 급하다고 했으면 urgent=true. ' +
       '특정 호실이면 room(필요하면 building), 건물 공용 시설(현관·계단·주차장 등)이면 building 만 넣는다. 어느 호실·건물인지 모르면 먼저 물어본다. ' +
       '업체·비용·일정은 LeaseLog 에서 사용자가 입력하니 말하지 않았다면 묻지 않는다. 등록 뒤 수리 일정이 정해지면 캘린더에 일정으로 만들지 물어볼 수 있다.',
@@ -165,7 +187,7 @@ export const leaselogTools: AgentTool[] = [
       },
       required: ['title'],
     },
-    run: (input) => open('register_repair', input, '수리·하자 등록'),
+    run: (input) => saveAuto('register_repair', input, '수리·하자'),
   },
   {
     name: 'leaselog_register_tenant',
