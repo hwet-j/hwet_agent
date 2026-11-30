@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildLeaselogLink, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, buildTenantRequest, screenForQuery } from '../src/integrations/leaselog/pure.ts';
+import { buildLeaselogAutoLink, buildLeaselogLink, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, buildTenantRequest, screenForQuery } from '../src/integrations/leaselog/pure.ts';
 
 const decode = (url: string) => {
   assert.ok(url.startsWith('rentmanager://assistant?cmd='));
@@ -131,4 +131,15 @@ test('수리·하자 조회/화면 열기: 상태 필터 검증과 화면 연결
   assert.throws(() => buildShowRequest({ screen: 'repairs', status: 'x' }), /status/);
   assert.deepEqual(screenForQuery({ what: 'repairs', status: 'open' }), { screen: 'repairs', status: 'open' });
   assert.deepEqual(screenForQuery({ what: 'repairs' }), { screen: 'repairs' });
+});
+
+test('자동 저장 요청 링크: auto 표시와 id 를 돌려주고, 입력 검증은 그대로', () => {
+  const { id, url } = buildLeaselogAutoLink('record_payment', { room: '101호', amount: 450000 }, 1_700_000_000_000, () => 0.5);
+  const cmd = JSON.parse(decodeURIComponent(url.split('cmd=')[1]));
+  assert.equal(cmd.auto, true);
+  assert.equal(cmd.op, 'record_payment');
+  assert.equal(cmd.id, id);
+  assert.throws(() => buildLeaselogAutoLink('record_payment', { room: '101호', amount: -1 }));
+  const r = JSON.parse(decodeURIComponent(buildLeaselogAutoLink('register_repair', { title: '보일러 고장', room: '201' }).url.split('cmd=')[1]));
+  assert.equal(r.auto, true);
 });

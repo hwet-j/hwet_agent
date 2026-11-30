@@ -151,6 +151,19 @@ export function buildLeaselogLink(
   return `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`;
 }
 
+/** 납부·수리 등록을 폼 없이 바로 저장하라는 요청(auto). LeaseLog 가 저장한 뒤 결과를 비서로 돌려보낸다 */
+export function buildLeaselogAutoLink(
+  op: 'record_payment' | 'register_repair',
+  input: Record<string, unknown>,
+  now: number = Date.now(),
+  rnd: () => number = Math.random,
+): { id: string; url: string } {
+  const body = op === 'record_payment' ? buildPaymentRequest(input) : buildRepairRequest(input);
+  const id = newId(now, rnd);
+  const cmd = { v: 1, id, ts: now, op, auto: true, ...body };
+  return { id, url: `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
+}
+
 // ---- 읽기(query): LeaseLog 가 요약을 비서 앱으로 돌려준다 (연락처·주민번호·계좌·메모는 LeaseLog 쪽에서 아예 보내지 않음)
 export const QUERY_WHATS = ['overview', 'income', 'unpaid', 'payments', 'rooms', 'tenants', 'repairs'] as const;
 export type QueryWhat = (typeof QUERY_WHATS)[number];
