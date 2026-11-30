@@ -1,6 +1,7 @@
 import { Linking } from 'react-native';
 
 import type { AgentTool } from '@/agent/tool';
+import { isGoogleConnected } from '../google/auth';
 import { addEvent, deleteEvent, getEventLite, listEvents, updateEvent } from '../google/calendar';
 import { bridge } from '../bridge';
 import { readSnapshot } from '../snapshot';
@@ -152,7 +153,7 @@ const calendarAddTool: AgentTool = {
     '내 "캘린더" 앱에 일정을 **바로 등록**한다(새 창을 열어 사용자가 저장하게 하지 않는다). 캘린더 앱이 구글과 연결돼 있으면 구글 캘린더에도 자동으로 올라간다. ' +
     '"내일 3시에 치과 넣어줘" 같은 일정 추가 요청의 기본 도구다. 시간(또는 날짜)을 말하지 않았으면 추측하지 말고 먼저 묻는다. 기간을 말하지 않으면 1시간. ' +
     '등록 전에 calendar_app_events(또는 gcal_list_events)로 그 시간대에 겹치는 일정이 있는지 보고, 겹치면 알려 준 뒤 사용자가 원하면 등록한다. ' +
-    '결과의 duplicate 가 true 면 이미 같은 일정이 있어 새로 만들지 않은 것이다. googleSynced 가 false 면 기기에만 저장되고 나중에 구글에 올라간다. ' +
+    '비서에 구글 계정이 연결돼 있으면 캘린더 앱을 열지 않고 구글 캘린더에 백그라운드로 넣는다(앱에는 다음 동기화 때 보임). 연결이 없으면 앱을 잠깐 열어 등록한다. 결과의 duplicate 가 true 면 이미 같은 일정이 있어 새로 만들지 않은 것이다. googleSynced 가 false 면 기기에만 저장되고 나중에 구글에 올라간다. ' +
     '수정·삭제는 이 도구로 못 한다(구글 캘린더가 연결돼 있으면 gcal 도구, 아니면 캘린더 앱에서 직접 하도록 안내). ' + dateTimeNote,
   inputSchema: { type: 'object', properties: eventProps, required: ['title', 'start'] },
   openLink: (i) => ({ app: 'calendar', label: '캘린더 앱에서 보기', date: typeof i.start === 'string' ? i.start.slice(0, 10) : new Date().toLocaleDateString('sv-SE') }),
@@ -161,6 +162,16 @@ const calendarAddTool: AgentTool = {
     return [`제목: ${input.title}`, `${allDay ? '날짜' : '시작'}: ${input.start}`, ...(input.end ? [`끝: ${input.end}`] : allDay ? [] : ['기간: 1시간(말하지 않아서)']), ...(input.location ? [`장소: ${input.location}`] : [])].join('\n');
   },
   async run(input) {
+    // 비서에 구글이 연결돼 있으면 캘린더 앱을 열지 않고 백그라운드로 구글 캘린더에 바로 넣는다(앱은 다음 동기화 때 보여 줌).
+    // 앱을 열었다 닫는 방식은 화면이 깜빡이고 몇 초 걸려서, 연결돼 있을 때만 이 길을 쓴다. 실패하면 앱으로 등록한다.
+    if (await isGoogleConnected().catch(() => false)) {
+      try {
+        const r = await addEvent(input as unknown as NewEvent);
+        return { source: '구글 캘린더(백그라운드)', added: true, event: r.created, note: '캘린더 앱에는 다음 동기화 때 나타나요.' };
+      } catch {
+        /* 아래 앱 등록으로 */
+      }
+    }
     const data = await sendToCalendarApp(buildCalendarAddLink(input), '등록');
     return { source: '캘린더 앱', added: true, event: data };
   },
