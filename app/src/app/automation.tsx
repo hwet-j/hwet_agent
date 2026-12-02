@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Field, Section } from '@/components/ui';
@@ -10,6 +10,8 @@ import { Spacing } from '@/constants/theme';
 import { AUTO_TASK } from '@/automation/background';
 import { loadAutomationState, setDigest, setLeaseCal, setMissed, setUpdate, type AutomationState, type Result } from '@/automation/controls';
 import { getRuns } from '@/automation/status';
+import { RELEASES_PAGE, fetchLatestRelease, ownBuildNumber } from '@/automation/update';
+import { shouldNotify, type LatestRelease } from '@/automation/updatePure';
 import { formatAgo, type Runs } from '@/automation/statusPure';
 import * as TaskManager from 'expo-task-manager';
 
@@ -19,6 +21,8 @@ const EMPTY: AutomationState = { digest: { enabled: false, hour: 8, minute: 0 },
 export default function AutomationScreen() {
   const [s, setS] = useState<AutomationState>(EMPTY);
   const [runs, setRuns] = useState<Runs>({});
+  const [upd, setUpd] = useState<LatestRelease | null>(null);
+  const [updFail, setUpdFail] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [hour, setHour] = useState('8');
   const [minute, setMinute] = useState('0');
@@ -91,6 +95,13 @@ export default function AutomationScreen() {
               <ThemedText style={styles.flex}>새 버전 알림 받기</ThemedText>
               <Switch value={s.update} onValueChange={(on) => setUpdate(on).then(apply)} />
             </View>
+          </Section>
+
+          <Section title="📲 앱 업데이트" hint="받은 APK 를 열어 설치하면 데이터는 그대로 유지돼요. 처음엔 설정에서 브라우저의 출처를 알 수 없는 앱 설치를 허용해야 해요.">
+            <ThemedText type="small" themeColor="textSecondary">{ownBuildNumber() > 0 ? `설치된 빌드 #${ownBuildNumber()}` : '설치된 빌드 번호를 알 수 없어요(개발 빌드)'}</ThemedText>
+            {upd ? <ThemedText>{shouldNotify(ownBuildNumber(), upd, 0) ? `새 버전이 있어요 · 빌드 #${upd.n}` : `최신 빌드 #${upd.n}${ownBuildNumber() >= upd.n ? ' — 최신 버전이에요' : ''}`}</ThemedText> : <ThemedText type="small" themeColor="textSecondary">{updFail ? '확인하지 못했어요. 네트워크를 확인해 주세요.' : '아직 확인하지 않았어요.'}</ThemedText>}
+            <Button title="새 버전 확인" kind="soft" onPress={async () => { setUpdFail(false); const l = await fetchLatestRelease(); if (l) setUpd(l); else setUpdFail(true); }} />
+            <Button title="⬇️ 최신 APK 받기" onPress={() => Linking.openURL(upd?.apkUrl ?? upd?.url ?? RELEASES_PAGE).catch(() => Alert.alert('열 수 없어요', '브라우저에서 GitHub 릴리스 페이지를 열어 주세요.'))} />
           </Section>
 
           <Section title="다른 앱의 자동화" hint="월세 입금 자동 반영, 카드·입출금 알림 읽기, 반복 결제 등록 제안은 가계부 앱의 설정·정기 거래 화면에서 켜요. 카드 알림은 가계부에서 알림 접근을 허용해야 해요.">
