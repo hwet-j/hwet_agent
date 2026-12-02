@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseBlocks, parseInline } from '../src/components/richTextPure.ts';
+import { needsWide, parseBlocks, parseInline } from '../src/components/richTextPure.ts';
 import { ago, compareVersion, statusFromError, withVersion } from '../src/integrations/statusPure.ts';
 
 test('인라인: 굵게·코드·일반', () => {
@@ -55,4 +55,21 @@ test('버전 비교와 구버전·미설치 판정', () => {
   assert.equal(withVersion({ state: 'ready' }, '1.7.0', '1.8.0').version, '1.7.0');
   assert.equal(withVersion({ state: 'unknown' }, null, '1.8.0').state, 'missing');
   assert.equal(withVersion({ state: 'ready' }, '2.0.0').outdated, undefined);
+});
+
+test('블록: ``` 코드 블록은 고정폭, 가로줄은 간격, 인용은 일반 단락', () => {
+  const b = parseBlocks('설명\n```\nconst a = 1;\n  b();\n```\n---\n> 인용문\n끝');
+  assert.deepEqual(b.map((x) => x.type), ['p', 'pre', 'gap', 'p', 'p']);
+  assert.deepEqual(b[1], { type: 'pre', text: 'const a = 1;\n  b();' });
+  assert.equal((b[3] as any).segs[0].text, '인용문');
+});
+
+test('인라인: [글](링크) 는 글만 남긴다', () => {
+  assert.deepEqual(parseInline('자세히는 [여기](https://example.com/very/long/url) 참고'), [{ text: '자세히는 여기 참고' }]);
+});
+
+test('표·코드 블록이 있으면 말풍선을 넓게', () => {
+  assert.equal(needsWide('| a | b |\n|---|---|'), true);
+  assert.equal(needsWide('```\ncode\n```'), true);
+  assert.equal(needsWide('그냥 문장'), false);
 });
