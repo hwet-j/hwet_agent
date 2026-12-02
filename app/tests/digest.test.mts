@@ -155,3 +155,14 @@ test('실행 기록 파싱: 깨진 값은 비움', () => {
   assert.deepEqual(parseRuns(JSON.stringify({ task: 5, digest: 'a', zzz: 1, update: 7 })), { task: 5, update: 7 });
   assert.deepEqual(parseRuns(null), {});
 });
+
+test('새 버전: APK 자산 주소를 함께 돌려준다(https 만)', () => {
+  const l = latestAssistantRelease([
+    { tag_name: 'assistant-apk-40', html_url: 'u40', assets: [{ name: 'assistant-40.apk', browser_download_url: 'https://github.com/x/assistant-40.apk' }] },
+    { tag_name: 'assistant-apk-39', html_url: 'u39', assets: [{ name: 'a.apk', browser_download_url: 'https://github.com/x/a.apk' }] },
+  ]);
+  assert.equal(l?.n, 40);
+  assert.equal(l?.apkUrl, 'https://github.com/x/assistant-40.apk');
+  const bad = latestAssistantRelease([{ tag_name: 'assistant-apk-41', html_url: 'u', assets: [{ name: 'a.apk', browser_download_url: 'http://x/a.apk' }] }]);
+  assert.equal(bad?.apkUrl, undefined);
+});

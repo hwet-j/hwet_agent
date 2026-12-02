@@ -1,5 +1,5 @@
 /** 새 버전 알림: 릴리스 태그 assistant-apk-<번호> 중 가장 큰 번호가 내 빌드 번호보다 크면 새 버전 */
-export interface LatestRelease { n: number; tag: string; url: string }
+export interface LatestRelease { n: number; tag: string; url: string; apkUrl?: string }
 
 export function latestAssistantRelease(releases: unknown): LatestRelease | null {
   if (!Array.isArray(releases)) return null;
@@ -9,7 +9,9 @@ export function latestAssistantRelease(releases: unknown): LatestRelease | null 
     const m = typeof o?.tag_name === 'string' ? /^assistant-apk-(\d+)$/.exec(o.tag_name) : null;
     if (!m || o.draft === true) continue;
     const n = Number(m[1]);
-    if (!best || n > best.n) best = { n, tag: o.tag_name as string, url: typeof o.html_url === 'string' ? o.html_url : '' };
+    if (best && n <= best.n) continue;
+    const asset = (Array.isArray(o.assets) ? (o.assets as Record<string, unknown>[]) : []).find((a) => typeof a?.name === 'string' && (a.name as string).endsWith('.apk') && typeof a.browser_download_url === 'string' && (a.browser_download_url as string).startsWith('https://'));
+    best = { n, tag: o.tag_name as string, url: typeof o.html_url === 'string' ? o.html_url : '', ...(asset ? { apkUrl: asset.browser_download_url as string } : {}) };
   }
   return best;
 }

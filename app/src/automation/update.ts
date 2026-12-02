@@ -4,13 +4,21 @@ import { Platform } from 'react-native';
 
 import { kvGet, kvSet } from '@/core/db';
 import { markRun } from './status';
-import { latestAssistantRelease, shouldNotify } from './updatePure';
+import { latestAssistantRelease, shouldNotify, type LatestRelease } from './updatePure';
 
 const ON_KEY = 'update_notify';
 const SEEN_KEY = 'update_notified';
 const CHANNEL = 'app_update';
 const API = 'https://api.github.com/repos/hwet-j/hwet_agent/releases?per_page=30';
 export const RELEASES_PAGE = 'https://github.com/hwet-j/hwet_agent/releases/tag/apps-latest';
+
+/** 최신 비서 릴리스를 가져온다(설정 화면의 '새 버전 확인'). 실패하면 null */
+export async function fetchLatestRelease(): Promise<LatestRelease | null> {
+  try {
+    const res = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } });
+    return res.ok ? latestAssistantRelease(await res.json()) : null;
+  } catch { return null; }
+}
 
 export const getUpdateNotify = async () => (await kvGet(ON_KEY)) === '1';
 export const setUpdateNotify = (v: boolean) => kvSet(ON_KEY, v ? '1' : '0');
