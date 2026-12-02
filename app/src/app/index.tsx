@@ -25,6 +25,7 @@ import { summarize } from '@/agent/activityPure';
 import type { AgentTool, OpenLink } from '@/agent/tool';
 import { builtinTools } from '@/builtin/tools';
 import { RichText } from '@/components/rich-text';
+import { needsWide } from '@/components/richTextPure';
 import { VoiceOverlay } from '@/components/voice-overlay';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -426,6 +427,7 @@ export default function ChatScreen() {
                 );
               }
               const mine = item.kind === 'user';
+              const wide = !mine && needsWide(item.text);
               return (
                 <Pressable
                   onLongPress={async () => {
@@ -433,7 +435,7 @@ export default function ChatScreen() {
                     Alert.alert('복사했어요');
                   }}
                   delayLongPress={350}
-                  style={[styles.bubble, mine ? [styles.mine, { backgroundColor: theme.accent }] : [styles.theirs, { backgroundColor: theme.backgroundElement }]]}>
+                  style={[styles.bubble, wide && styles.wideBubble, mine ? [styles.mine, { backgroundColor: theme.accent }] : [styles.theirs, { backgroundColor: theme.backgroundElement }]]}>
                   {mine ? <ThemedText selectable style={{ color: '#fff' }}>{item.text}</ThemedText> : <RichText text={item.text} color={theme.text} />}
                 </Pressable>
               );
@@ -524,6 +526,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.two },
   chip: { borderRadius: 18, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   bubble: { maxWidth: '86%', paddingHorizontal: Spacing.three, paddingVertical: Spacing.two + 2, borderRadius: 18 },
+  wideBubble: { width: '92%', maxWidth: '92%' },
   mine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
   theirs: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
   thinking: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

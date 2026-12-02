@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -33,15 +33,15 @@ export function RichText({ text, color }: { text: string; color: string }) {
         if (b.type === 'gap') return <View key={i} style={styles.gap} />;
         if (b.type === 'pre')
           return (
-            <View key={i} style={[styles.pre, { backgroundColor: theme.backgroundSelected }]}>
-              <Text style={{ color, fontFamily: Fonts?.mono, fontSize: 13, lineHeight: 19 }}>{b.text}</Text>
-            </View>
+            <ScrollView key={i} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={[styles.pre, { backgroundColor: theme.backgroundSelected }]} contentContainerStyle={styles.preInner}>
+              <Text selectable style={{ color, fontFamily: Fonts?.mono, fontSize: 13, lineHeight: 19 }}>{b.text}</Text>
+            </ScrollView>
           );
         if (b.type === 'li')
           return (
             <View key={i} style={styles.li}>
               <Text style={[styles.marker, { color: theme.textSecondary }]}>{b.marker}</Text>
-              <Text style={[styles.text, { color }, styles.flex]} selectable>
+              <Text style={[styles.text, { color }, styles.liText]} selectable>
                 <Segs segs={b.segs} color={color} />
               </Text>
             </View>
@@ -58,7 +58,8 @@ export function RichText({ text, color }: { text: string; color: string }) {
 
 const styles = StyleSheet.create({
   wrap: { gap: 2 },
-  flex: { flex: 1 },
+  // flex:1 은 글자 크기에 맞춰 줄어드는 말풍선 안에서 폭이 0 으로 접혀 글이 한 글자씩 세로로 깨진다 → flexShrink 만 쓴다
+  liText: { flexShrink: 1 },
   gap: { height: Spacing.two },
   text: { fontSize: 16, lineHeight: 24 },
   h: { fontWeight: '800', fontSize: 17, marginTop: 2 },
@@ -66,5 +67,6 @@ const styles = StyleSheet.create({
   code: { fontSize: 14, borderRadius: 4 },
   li: { flexDirection: 'row', gap: Spacing.two, paddingLeft: Spacing.one },
   marker: { fontSize: 16, lineHeight: 24, minWidth: 18 },
-  pre: { borderRadius: 10, padding: Spacing.two + 2, marginVertical: 2 },
+  pre: { borderRadius: 10, marginVertical: 2, flexGrow: 0, alignSelf: 'stretch' },
+  preInner: { padding: Spacing.two + 2, minWidth: '100%' },
 });
