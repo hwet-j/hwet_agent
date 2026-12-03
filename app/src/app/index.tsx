@@ -21,6 +21,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { runTurn, trimHistory, type History } from '@/agent/agent';
 import { loadHistory, saveHistory } from '@/agent/chatStore';
+import { line as usageLine } from '@/agent/usagePure';
+import { loadUsage, recordUsage, resetChatUsage, subscribeUsage } from '@/core/usage';
 import { summarize } from '@/agent/activityPure';
 import type { AgentTool, OpenLink } from '@/agent/tool';
 import { builtinTools } from '@/builtin/tools';
@@ -142,6 +144,12 @@ async function askConfirm(tool: AgentTool, input: Record<string, unknown>): Prom
 export default function ChatScreen() {
   const theme = useTheme();
   const [history, setHistory] = useState<History>([]);
+  const [chatUsage, setChatUsage] = useState('');
+  useEffect(() => {
+    const show = (s: { chat: Parameters<typeof usageLine>[0] }) => setChatUsage(s.chat.calls > 0 ? usageLine(s.chat) : '');
+    void loadUsage().then(show);
+    return subscribeUsage(show);
+  }, []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -251,6 +259,7 @@ export default function ChatScreen() {
             user_text: a.userText, input: a.input, result: a.result,
           });
         },
+        onUsage: (u) => { void recordUsage(u); },
         onUpdate: (h) => {
           historyRef.current = h;
           setHistory(h);
@@ -335,6 +344,7 @@ export default function ChatScreen() {
         style: 'destructive',
         onPress: async () => {
           await saveHistory([]);
+          void resetChatUsage();
           historyRef.current = [];
           setHistory([]);
           setError(null);
@@ -346,9 +356,12 @@ export default function ChatScreen() {
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex} edges={['top']}>
         <View style={styles.header}>
-          <ThemedText type="subtitle" style={styles.title}>
-            비서
-          </ThemedText>
+          <View style={styles.flex}>
+            <ThemedText type="subtitle" style={styles.title}>
+              비서
+            </ThemedText>
+            {chatUsage ? <ThemedText type="small" themeColor="textSecondary">{`이번 대화 ${chatUsage}`}</ThemedText> : null}
+          </View>
           {items.length > 0 && !busy && (
             <Pressable accessibilityRole="button" accessibilityLabel="새 대화" onPress={newChat} hitSlop={8}
               style={[styles.newChat, { backgroundColor: theme.backgroundElement }]}>

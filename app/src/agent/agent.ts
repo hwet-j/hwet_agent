@@ -112,6 +112,8 @@ export type RunOptions = {
   onActivity?: (a: ActivityEvent) => void;
   /** 답변 글자가 도착하는 대로 호출 (음성 모드에서 첫 문장부터 읽기 위함). 스트리밍이 안 되는 환경이면 호출되지 않는다 */
   onText?: (delta: string) => void;
+  /** 모델 응답 한 번이 끝날 때마다 사용량(토큰)을 알려 준다. 실패해도 비서 동작에는 영향 없음 */
+  onUsage?: (usage: unknown) => void;
   /** 히스토리가 바뀔 때마다 호출 (화면 갱신·저장용) */
   onUpdate: (history: History) => void;
   signal?: AbortSignal;
@@ -214,6 +216,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
       }
       throw e;
     }
+    try { opts.onUsage?.(res.usage); } catch { /* 집계 실패는 무시 */ }
     history.push({ role: 'assistant', content: res.content });
     opts.onUpdate(forUi([...history]));
 
