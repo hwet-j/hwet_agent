@@ -3,6 +3,8 @@ import { Alert, AppState, ScrollView, StyleSheet, Switch, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { saveHistory } from '@/agent/chatStore';
+import { inTokens, line as usageLine, type UsageStats } from '@/agent/usagePure';
+import { clearUsage, loadUsage, subscribeUsage, todayKey } from '@/core/usage';
 import { Button, Field, Section } from '@/components/ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -57,6 +59,11 @@ export default function SettingsScreen() {
   };
   const stepHour = (key: 'quietStart' | 'quietEnd', d: number) => changePolicy({ [key]: (((policy[key] / 60 + d + 24) % 24) * 60) });
   const [diag, setDiag] = useState<WakeDiag | null>(() => wakeDiag());
+  const [usage, setUsage] = useState<UsageStats | null>(null);
+  useEffect(() => {
+    void loadUsage().then(setUsage);
+    return subscribeUsage(setUsage);
+  }, []);
   useEffect(() => {
     isWakeEnabled().then(setWake);
     loadMemories().then(setMems);
@@ -145,6 +152,23 @@ export default function SettingsScreen() {
             )}
             <ThemedText type="smallBold">모델</ThemedText>
             <Field value={model} onChangeText={setModelText} onEndEditing={() => setModel(model)} />
+          </Section>
+
+          <Section collapsible defaultOpen={false}
+            title="사용량 (토큰)"
+            hint="비서와 대화할 때 모델이 읽고 쓴 양이에요. 요금은 모델과 계정 요금제에 따라 달라서 정확한 금액은 Anthropic 콘솔에서 확인해 주세요."
+          >
+            {usage && usage.total.calls > 0 ? (
+              <View style={{ gap: Spacing.one }}>
+                <ThemedText type="small">{`이번 대화: ${usageLine(usage.chat)}`}</ThemedText>
+                <ThemedText type="small">{`오늘: ${usage.days[todayKey()] ? usageLine(usage.days[todayKey()]) : '아직 없어요'}`}</ThemedText>
+                <ThemedText type="small">{`${usage.since} 이후 전체: ${usageLine(usage.total)} (${usage.total.calls}회 호출)`}</ThemedText>
+                {usage.total.cacheRead > 0 ? <ThemedText type="small" themeColor="textSecondary">{`입력 중 ${Math.round((usage.total.cacheRead / Math.max(1, inTokens(usage.total))) * 100)}%는 캐시로 읽어 싸게 처리됐어요.`}</ThemedText> : null}
+                <Button title="사용량 기록 지우기" onPress={() => Alert.alert('사용량 기록을 지울까요?', '대화 내용은 지워지지 않아요.', [{ text: '취소', style: 'cancel' }, { text: '지우기', style: 'destructive', onPress: () => { void clearUsage(); } }])} />
+              </View>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">아직 기록이 없어요. 대화하면 쌓여요.</ThemedText>
+            )}
           </Section>
 
           <Section collapsible defaultOpen={false}
