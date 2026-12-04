@@ -3,6 +3,8 @@ import { Alert, AppState, ScrollView, StyleSheet, Switch, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { saveHistory } from '@/agent/chatStore';
+import { createClient } from '@/agent/agent';
+import { dbBaseUrl, scrub, type Provider } from '@/agent/connPure';
 import { inTokens, line as usageLine, type UsageStats } from '@/agent/usagePure';
 import { clearUsage, loadUsage, subscribeUsage, todayKey } from '@/core/usage';
 import { Button, Field, Section } from '@/components/ui';
@@ -22,7 +24,15 @@ import { useGoogleLogin } from '@/integrations/google/useGoogleLogin';
 import {
   DEFAULT_MODEL,
   clearApiKey,
+  clearDbToken,
   getApiKey,
+  getConnection,
+  getDbHost,
+  getDbToken,
+  getProvider,
+  setDbHost,
+  setDbToken,
+  setProvider,
   getBriefing,
   getModel,
   setApiKey,
@@ -60,6 +70,37 @@ export default function SettingsScreen() {
   const stepHour = (key: 'quietStart' | 'quietEnd', d: number) => changePolicy({ [key]: (((policy[key] / 60 + d + 24) % 24) * 60) });
   const [diag, setDiag] = useState<WakeDiag | null>(() => wakeDiag());
   const [usage, setUsage] = useState<UsageStats | null>(null);
+  const [provider, setProviderState] = useState<Provider>('anthropic');
+  const [dbHost, setDbHostText] = useState('');
+  const [dbTok, setDbTok] = useState('');
+  const [hasDbTok, setHasDbTok] = useState(false);
+  const [testMsg, setTestMsg] = useState('');
+  const [testing, setTesting] = useState(false);
+  useEffect(() => {
+    (async () => {
+      setProviderState(await getProvider());
+      setDbHostText(await getDbHost());
+      setHasDbTok(!!(await getDbToken()));
+    })();
+  }, []);
+  const pickProvider = async (p: Provider) => { setProviderState(p); await setProvider(p); setTestMsg(''); };
+  const saveDb = async () => {
+    if (!dbBaseUrl(dbHost)) { Alert.alert('주소를 확인해 주세요', '예: adb-1234567890123456.7.azuredatabricks.net'); return; }
+    await setDbHost(dbHost);
+    if (dbTok.trim()) { await setDbToken(dbTok); setDbTok(''); setHasDbTok(true); }
+    Alert.alert('저장됨', '주소는 앱 설정에, 토큰은 기기 보안 저장소에 저장했어요.');
+  };
+  const testConn = async () => {
+    setTesting(true); setTestMsg('');
+    try {
+      const conn = await getConnection();
+      if (!conn) { setTestMsg('먼저 연결 정보를 저장해 주세요.'); return; }
+      const m = await createClient(conn).messages.create({ model: await getModel(), max_tokens: 16, messages: [{ role: 'user', content: '안녕' }] });
+      setTestMsg(`✅ 연결됐어요. 모델 응답을 받았어요 (입력 ${m.usage.input_tokens} · 출력 ${m.usage.output_tokens} 토큰).`);
+    } catch (e) {
+      setTestMsg(`❌ ${scrub(e instanceof Error ? e.message : String(e))}`);
+    } finally { setTesting(false); }
+  };
   useEffect(() => {
     void loadUsage().then(setUsage);
     return subscribeUsage(setUsage);
@@ -136,6 +177,29 @@ export default function SettingsScreen() {
       <SafeAreaView style={styles.flex} edges={['top']}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle" style={styles.title}>설정</ThemedText>
+
+          <Section collapsible defaultOpen={false}
+            title="연결 방식 (Anthropic / Databricks)"
+            hint="기본은 아래 Claude API 키예요. 회사 Databricks AI Gateway 를 쓰려면 Databricks 를 고르고 작업공간 주소와 토큰을 입력하세요. 토큰은 기기 보안 저장소에만 저장돼요."
+          >
+            <View style={{ gap: Spacing.two }}>
+              <Button title={`${provider === 'anthropic' ? '✔ ' : ''}Anthropic API 키`} kind={provider === 'anthropic' ? 'primary' : 'soft'} onPress={() => { void pickProvider('anthropic'); }} />
+              <Button title={`${provider === 'databricks' ? '✔ ' : ''}Databricks AI Gateway`} kind={provider === 'databricks' ? 'primary' : 'soft'} onPress={() => { void pickProvider('databricks'); }} />
+              {provider === 'databricks' ? (
+                <View style={{ gap: Spacing.two }}>
+                  <ThemedText type="smallBold">작업공간 주소</ThemedText>
+                  <Field placeholder="adb-…azuredatabricks.net 또는 …cloud.databricks.com" value={dbHost} onChangeText={setDbHostText} autoCapitalize="none" />
+                  <ThemedText type="smallBold">{`토큰${hasDbTok ? ' (저장됨 — 새로 입력하면 교체)' : ''}`}</ThemedText>
+                  <Field placeholder="dapi…" value={dbTok} onChangeText={setDbTok} secureTextEntry autoCapitalize="none" />
+                  <ThemedText type="small" themeColor="textSecondary">모델 칸(아래)에는 Databricks 의 모델 이름을 넣어요. 예: system.ai.claude-sonnet-5-5 (작업공간에서 쓰는 정확한 이름은 Databricks 에서 확인). 호출 경로: 주소/ai-gateway/anthropic</ThemedText>
+                  <Button title="저장" disabled={!dbHost.trim()} onPress={() => { void saveDb(); }} />
+                  {hasDbTok ? <Button title="토큰 삭제" kind="danger" onPress={async () => { await clearDbToken(); setHasDbTok(false); }} /> : null}
+                  <Button title={testing ? '확인 중…' : '연결 테스트'} kind="soft" disabled={testing} onPress={() => { void testConn(); }} />
+                  {testMsg ? <ThemedText type="small">{testMsg}</ThemedText> : null}
+                </View>
+              ) : null}
+            </View>
+          </Section>
 
           <Section title="Claude API 키" hint={`${hasKey ? '저장되어 있어요. 새 키를 입력하면 교체됩니다.' : '아직 없어요.'} 키는 이 기기의 보안 저장소에만 보관됩니다.`}>
             <Field placeholder="sk-ant-…" value={key} onChangeText={setKey} secureTextEntry />
