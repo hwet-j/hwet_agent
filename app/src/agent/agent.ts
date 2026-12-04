@@ -5,6 +5,7 @@ import { createApprovalGate } from './approvalGate';
 import { kindOf, statusOf, summarize, type ToolOutcome } from './activityPure';
 import { stripThinking, type History } from './history';
 import { loadMemories } from './memory';
+import type { Connection } from './connPure';
 import { trimHistory, withCacheMark } from './history';
 import { memoryBlock } from './memoryPure';
 import type { ActivityKind, ActivityStatus } from '../core/activityTypes';
@@ -90,9 +91,9 @@ function systemPrompt(brief = true, memory = '', web = false): Anthropic.TextBlo
   return [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }, { type: 'text', text: dynamic }];
 }
 
-export function createClient(apiKey: string) {
+export function createClient(c: Connection) {
   return new Anthropic({
-    apiKey,
+    ...(c.authToken ? { apiKey: null, authToken: c.authToken, baseURL: c.baseURL } : { apiKey: c.apiKey }),
     // React Native 환경: 브라우저 가드 해제, 네트워크는 Expo fetch 사용.
     dangerouslyAllowBrowser: true,
     fetch: expoFetch as unknown as typeof fetch,
@@ -100,7 +101,8 @@ export function createClient(apiKey: string) {
 }
 
 export type RunOptions = {
-  apiKey: string;
+  /** 모델 연결 정보 (Anthropic 키 또는 Databricks 주소+토큰) */
+  conn: Connection;
   model: string;
   history: History;
   /** 답변을 핵심만 간략하게 (기본 true) */
@@ -162,7 +164,7 @@ async function callModel(client: Anthropic, params: Anthropic.MessageCreateParam
 
 /** 사용자 메시지 1개를 처리한다. 도구 호출이 끝날 때까지 반복하고, 최종 히스토리를 돌려준다. */
 export async function runTurn(opts: RunOptions): Promise<History> {
-  const client = createClient(opts.apiKey);
+  const client = createClient(opts.conn);
   const byName = new Map(opts.tools.map((t) => [t.name, t]));
   const clientTools: Anthropic.Tool[] = opts.tools.map((t, i, all) => ({
     name: t.name,
@@ -197,6 +199,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
   const system = systemPrompt(opts.brief ?? true, memoryBlock(await loadMemories().catch(() => [])), !!opts.webSearch);
 
   const allowed = createApprovalGate(opts.confirm);
+  let cacheOn = true; // 게이트웨이가 cache_control 을 거부하면 끄고 다시 시도
   for (let step = 0; step < MAX_STEPS; step++) {
     let res: Anthropic.Message;
     try {
@@ -206,9 +209,9 @@ export async function runTurn(opts: RunOptions): Promise<History> {
           model: opts.model,
           // 적응형 thinking 의 토큰도 max_tokens 에 포함되므로 여유 있게 잡는다.
           max_tokens: 4096,
-          system,
-          tools: apiTools,
-          messages: withCacheMark(history),
+          system: cacheOn ? system : system.map((b) => ({ type: 'text' as const, text: b.text })),
+          tools: cacheOn ? apiTools : apiTools.map((t) => { const { cache_control: _c, ...rest } = t as unknown as Record<string, unknown>; return rest as unknown as Anthropic.ToolUnion; }),
+          messages: cacheOn ? withCacheMark(history) : history,
         },
         opts.signal,
         opts.onText,
@@ -216,6 +219,11 @@ export async function runTurn(opts: RunOptions): Promise<History> {
     } catch (e) {
       // 계정에서 인터넷 검색이 꺼져 있으면(Console 에서 켜야 함) 검색 없이 다시 시도한다
       const msg = e instanceof Error ? e.message : String(e);
+      if (!opts.signal?.aborted && cacheOn && /cache_control/i.test(msg)) {
+        cacheOn = false;
+        step--;
+        continue;
+      }
       if (!opts.signal?.aborted && apiTools.length > clientTools.length && /web[_ ]?search/i.test(msg)) {
         apiTools = clientTools;
         step--;

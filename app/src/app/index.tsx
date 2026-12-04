@@ -36,7 +36,7 @@ import { pickPhoto, takePhoto, type Attachment } from '@/core/image';
 import { getVoiceSettings, type VoiceSettings } from '@/voice/settings';
 import { BRIEFING_PROMPT } from '@/core/briefing';
 import { RELEASES_PAGE } from '@/automation/update';
-import { getApiKey, getBriefReply, getModel, getWebSearch } from '@/core/settings';
+import { getConnection, getBriefReply, getModel, getWebSearch } from '@/core/settings';
 import { loadConnectorTools } from '@/connectors/registry';
 import { allIntegrationTools, integrationTools } from '@/integrations';
 import { buildCalendarShowLink } from '@/integrations/calendar/pure';
@@ -171,7 +171,7 @@ export default function ChatScreen() {
   // 탭으로 돌아올 때마다 저장된 대화를 다시 읽는다 (설정에서 기록을 지운 경우 반영). 진행 중에는 건드리지 않는다.
   useFocusEffect(
     useCallback(() => {
-      getApiKey().then((k) => setHasKey(!!k));
+      getConnection().then((c) => setHasKey(!!c));
       if (busyRef.current) return;
       loadHistory().then((h) => {
         historyRef.current = h;
@@ -226,9 +226,9 @@ export default function ChatScreen() {
     const userText = text.trim() || (imgs.length ? '이 영수증 읽어서 기록해줘' : '');
     if (!userText || busy) return null;
     setError(null);
-    const apiKey = await getApiKey();
-    if (!apiKey) {
-      setError('설정 탭에서 Claude API 키를 먼저 입력해 주세요.');
+    const conn = await getConnection();
+    if (!conn) {
+      setError('설정 탭에서 연결(Claude API 키 또는 Databricks)을 먼저 입력해 주세요.');
       return null;
     }
     setLastText(userText);
@@ -242,7 +242,7 @@ export default function ChatScreen() {
     try {
       const tools = [...builtinTools, ...(await integrationTools()), ...(await loadConnectorTools())];
       const final = await runTurn({
-        apiKey,
+        conn,
         model: await getModel(),
         brief: await getBriefReply(),
         history: trimHistory(historyRef.current),
