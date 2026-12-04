@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { stripThinking, type History } from '../src/agent/history.ts';
+import { stripThinking, trimHistory, withCacheMark, type History } from '../src/agent/history.ts';
 
 const thinking = { type: 'thinking', thinking: '...', signature: 'sig-A' };
 const redacted = { type: 'redacted_thinking', data: 'xxx' };
@@ -69,4 +69,20 @@ test('인터넷 검색 블록과 인용은 끝난 턴에서 정리하고 본문 
 test('서버 도구 블록만 있던 메시지는 통째로 버린다', () => {
   const h = [{ role: 'assistant', content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }] }] as unknown as History;
   assert.equal(stripThinking(h).length, 0);
+});
+
+
+test('캐시 표시: 마지막 블록에만 붙이고 원본은 그대로', () => {
+  const h = [{ role: 'user', content: '안녕' }] as never;
+  const m = withCacheMark(h) as { content: { cache_control?: unknown }[] }[];
+  assert.equal((m[0].content[0] as { cache_control?: unknown }).cache_control !== undefined, true);
+  assert.equal((h as { content: unknown }[])[0].content, '안녕');
+  assert.deepEqual(withCacheMark([] as never), []);
+});
+
+test('대화 기록은 최근 10턴만 보낸다', () => {
+  const h = Array.from({ length: 15 }, (_, i) => ({ role: 'user', content: `q${i}` })) as never;
+  const t = trimHistory(h) as { content: string }[];
+  assert.equal(t.length, 10);
+  assert.equal(t[0].content, 'q5');
 });
