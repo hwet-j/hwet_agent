@@ -157,11 +157,17 @@ export function buildLeaselogAutoLink(
   input: Record<string, unknown>,
   now: number = Date.now(),
   rnd: () => number = Math.random,
-): { id: string; url: string } {
+): { id: string; url: string; bgUrl: string } {
   const body = op === 'record_payment' ? buildPaymentRequest(input) : buildRepairRequest(input);
   const id = newId(now, rnd);
   const cmd = { v: 1, id, ts: now, op, auto: true, ...body };
-  return { id, url: `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
+  const bgCmd = { ...cmd, bg: true };
+  return {
+    id,
+    // url: 앱을 잠깐 여는 기존 방식(구버전 LeaseLog). bgUrl: 화면 없이 처리하는 투명 화면(LeaseLog 1.14.0~)
+    url: `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`,
+    bgUrl: `rentmanager://assistant-bg?cmd=${encodeURIComponent(JSON.stringify(bgCmd))}`,
+  };
 }
 
 // ---- 읽기(query): LeaseLog 가 요약을 비서 앱으로 돌려준다 (연락처·주민번호·계좌·메모는 LeaseLog 쪽에서 아예 보내지 않음)
