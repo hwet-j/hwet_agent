@@ -25,11 +25,16 @@ async function open(op: LeaselogOp, input: Record<string, unknown>, what: string
 
 /** 납부·수리를 폼 없이 바로 저장한다: LeaseLog 를 잠깐 열어 저장하게 하고 결과를 기다린다(저장은 LeaseLog 가 하고, 사용자가 저장 버튼을 누를 필요가 없다) */
 async function saveAuto(op: 'record_payment' | 'register_repair', input: Record<string, unknown>, label: string) {
-  const { id, url } = buildLeaselogAutoLink(op, input); // 입력 검증 실패 시 여기서 예외
+  const { id, url, bgUrl } = buildLeaselogAutoLink(op, input); // 입력 검증 실패 시 여기서 예외
   const reply = bridge.wait(id, 'leaselog', 25_000);
   reply.catch(() => {});
   try {
-    await Linking.openURL(url);
+    // 먼저 화면 없이 처리하는 방식(LeaseLog 1.14.0~), 안 되면 앱을 잠깐 여는 기존 방식
+    try {
+      await Linking.openURL(bgUrl);
+    } catch {
+      await Linking.openURL(url);
+    }
   } catch {
     bridge.cancel(id);
     throw new Error('LeaseLog 앱을 열 수 없어요. 설치되어 있는지, 이 기능을 지원하는 버전(1.11.0 이상)인지 확인해 주세요.');

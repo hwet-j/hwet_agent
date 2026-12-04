@@ -139,6 +139,13 @@ test('자동 저장 요청 링크: auto 표시와 id 를 돌려주고, 입력 �
   assert.equal(cmd.auto, true);
   assert.equal(cmd.op, 'record_payment');
   assert.equal(cmd.id, id);
+  const bg = buildLeaselogAutoLink('record_payment', { room: '101호', amount: 450000 }, 1_700_000_000_000, () => 0.5);
+  assert.ok(bg.bgUrl.startsWith('rentmanager://assistant-bg?cmd='));
+  const bc = JSON.parse(decodeURIComponent(bg.bgUrl.split('cmd=')[1]));
+  assert.equal(bc.bg, true);
+  assert.equal(bc.auto, true);
+  assert.equal(bc.id, bg.id);
+  assert.ok(!JSON.parse(decodeURIComponent(bg.url.split('cmd=')[1])).bg, '기존 주소에는 bg 가 없다');
   assert.throws(() => buildLeaselogAutoLink('record_payment', { room: '101호', amount: -1 }));
   const r = JSON.parse(decodeURIComponent(buildLeaselogAutoLink('register_repair', { title: '보일러 고장', room: '201' }).url.split('cmd=')[1]));
   assert.equal(r.auto, true);
