@@ -33,3 +33,21 @@ export function stripThinking(history: History): History {
   }
   return out;
 }
+
+/** 대화의 마지막 블록에 캐시 표시를 붙인 복사본 (도구 호출이 이어질 때 앞 내용을 다시 계산하지 않도록). 원본은 바꾸지 않는다 */
+export function withCacheMark(h: History): History {
+  if (!h.length) return h;
+  const last = h[h.length - 1];
+  const blocks = typeof last.content === 'string' ? [{ type: 'text' as const, text: last.content }] : [...last.content];
+  const tail = blocks[blocks.length - 1] as unknown as Record<string, unknown> | undefined;
+  if (!tail || tail.type === 'thinking' || tail.type === 'redacted_thinking' || (tail.type === 'text' && !tail.text)) return h;
+  blocks[blocks.length - 1] = { ...tail, cache_control: { type: 'ephemeral' } } as never;
+  return [...h.slice(0, -1), { ...last, content: blocks } as never];
+}
+
+/** 대화가 길어질 때 오래된 "턴" 단위로 잘라낸다. tool_use/tool_result 쌍이 깨지지 않도록 사용자 텍스트 메시지에서 시작한다. */
+export function trimHistory(history: History, maxTurns = 10): History {
+  const starts = history.flatMap((m, i) => (m.role === 'user' && typeof m.content === 'string' ? [i] : []));
+  if (starts.length <= maxTurns) return history;
+  return history.slice(starts[starts.length - maxTurns]);
+}
