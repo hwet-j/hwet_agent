@@ -11,7 +11,7 @@ import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /** 비서가 한 일의 기록. 내가 뭘 시켰는지, 언제 했는지, 잘 됐는지 확인하고 잘못된 지시를 되짚어 볼 수 있다. */
-export default function HistoryScreen() {
+export function HistoryScreen({ embedded = false }: { embedded?: boolean }) {
   const theme = useTheme();
   const [rows, setRows] = useState<ActivityRow[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
@@ -33,7 +33,7 @@ export default function HistoryScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top']}>
+      <SafeAreaView style={styles.flex} edges={embedded ? [] : ['top']}>
         <View style={styles.header}>
           <ThemedText type="subtitle" style={styles.title}>활동 기록</ThemedText>
           {rows.length > 0 && (

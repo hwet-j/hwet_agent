@@ -1,0 +1,69 @@
+/**
+ * 요청마다 연동 앱 도구를 모두 보내면 입력 토큰이 크게 늘어난다. 이 파일은 질문·대화 내용에 맞는 연동 앱(그룹)만 골라
+ * 도구와 시스템 프롬프트 규칙을 줄이는 순수 로직이다 (RN·Expo import 없음).
+ *
+ * 원칙: 놓치는 것보다 더 보내는 쪽이 안전하다.
+ *  - 아무 그룹도 못 고르면 null(= 전부 보냄), 지금까지의 동작과 같다.
+ *  - 이번 질문뿐 아니라 이 대화에서 이미 쓴 도구·말한 내용의 그룹도 계속 포함한다(대화 중에는 도구 목록이 늘기만 해서 캐시가 덜 깨진다).
+ *  - 그룹에 속하지 않는 도구(할 일·메모·알림·기억·오늘 한눈에·HTTP 연동 앱 등)는 항상 보낸다.
+ */
+export type ToolGroup = 'calendar' | 'flowledger' | 'leaselog' | 'routinelog' | 'launcher' | 'worldbrief';
+
+export const ALL_GROUPS: readonly ToolGroup[] = ['calendar', 'flowledger', 'leaselog', 'routinelog', 'launcher', 'worldbrief'];
+
+const KEYWORDS: Record<ToolGroup, RegExp> = {
+  calendar: /일정|약속|캘린더|달력|모임|회의|미팅|스케줄|예약|생일|기념일|음력|구글|매월|매주|매년|옮겨|미뤄|당겨|calendar/i,
+  flowledger: /가계부|지출|수입|소비|결제|영수증|식비|카테고리|예산|월급|급여|이체|통장|\d\s*(?:원|만\s*원|천\s*원|만)|썼|샀|얼마|커피|점심|저녁|아침값|택시|구독|flowledger/i,
+  leaselog: /월세|세입자|호실|\d+\s*호|미납|공실|수리|하자|보증금|만기|임대|임차|입주|퇴실|관리비|납부|계약|건물|leaselog/i,
+  routinelog: /약\s*(?:먹|복용|시간|챙|알림)|먹었|복용|복약|영양제|비타민|루틴|습관|운동|러닝|헬스|스트레칭|연속|routinelog/i,
+  launcher: /열어|틀어|켜|음악|노래|재생|볼륨|소리|길\s*안내|가는\s*길|내비|타이머|알람|전화|문자|유튜브|다음\s*곡|멈춰|일시정지|앱/i,
+  worldbrief: /뉴스|세계|세상|이슈|브리프|브리핑|국제/i,
+};
+
+/** 도구 이름 → 그룹(들). 그룹이 없으면 항상 보내는 도구. rent_sync 는 월세·가계부 둘 중 하나라도 있으면 보낸다. */
+export function groupsOfTool(name: string): ToolGroup[] {
+  if (name.startsWith('calendar_') || name.startsWith('gcal_')) return ['calendar'];
+  if (name.startsWith('flowledger_')) return ['flowledger'];
+  if (name.startsWith('leaselog_')) return ['leaselog'];
+  if (name.startsWith('rent_sync_')) return ['leaselog', 'flowledger'];
+  if (name.startsWith('routinelog_')) return ['routinelog'];
+  if (name.startsWith('launcher_')) return ['launcher'];
+  if (name === 'world_brief') return ['worldbrief'];
+  return [];
+}
+
+type Msg = { role: string; content: unknown };
+
+function textsOf(m: Msg): string[] {
+  if (typeof m.content === 'string') return [m.content];
+  if (!Array.isArray(m.content)) return [];
+  return m.content.flatMap((b: { type?: string; text?: unknown }) => (b && b.type === 'text' && typeof b.text === 'string' ? [b.text] : []));
+}
+
+/** 이번 요청에 필요한 그룹. null 이면 전부(고르지 못했거나 대화에 단서가 없음). */
+export function selectGroups(input: { userText: string; history: readonly Msg[]; hasImages?: boolean }): Set<ToolGroup> | null {
+  const picked = new Set<ToolGroup>();
+  const scan = (text: string) => {
+    for (const g of ALL_GROUPS) if (KEYWORDS[g].test(text)) picked.add(g);
+  };
+  scan(input.userText);
+  if (input.hasImages) picked.add('flowledger'); // 영수증 사진
+  for (const m of input.history) {
+    if (m.role === 'user') textsOf(m).forEach(scan);
+    if (m.role === 'assistant' && Array.isArray(m.content)) {
+      for (const b of m.content as { type?: string; name?: unknown }[]) {
+        if (b && b.type === 'tool_use' && typeof b.name === 'string') groupsOfTool(b.name).forEach((g) => picked.add(g));
+      }
+    }
+  }
+  return picked.size === 0 ? null : picked;
+}
+
+/** 선택된 그룹의 도구와 그룹 없는 도구만, 원래 순서대로 돌려준다 (순서가 같아야 캐시가 유지된다). */
+export function selectTools<T extends { name: string }>(tools: readonly T[], groups: ReadonlySet<ToolGroup> | null): T[] {
+  if (groups === null) return [...tools];
+  return tools.filter((t) => {
+    const gs = groupsOfTool(t.name);
+    return gs.length === 0 || gs.some((g) => groups.has(g));
+  });
+}
