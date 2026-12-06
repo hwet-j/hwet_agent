@@ -48,3 +48,10 @@ test('월세 동기화 도구는 월세·가계부 중 하나만 있어도 포�
   assert.deepEqual(out, names.filter((n) => out.includes(n)));
   assert.deepEqual(groupsOfTool('rent_sync_to_flowledger'), ['leaselog', 'flowledger']);
 });
+
+test('흔한 말(점심·커피·얼마)만으로 앱을 좁히지 않는다', () => {
+  assert.equal(pick('점심 12시에 김대리 만나'), null); // 단서 없음 → 전부
+  assert.equal(pick('커피 한잔 하자고 연락해'), null);
+  assert.ok(sel('점심 12시에 김대리 만나').includes('calendar_app_events'));
+  assert.ok(pick('점심 9천원 썼어')!.has('flowledger')); // 금액·썼어는 확실한 단서
+});
