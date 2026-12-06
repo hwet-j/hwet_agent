@@ -55,3 +55,9 @@ test('흔한 말(점심·커피·얼마)만으로 앱을 좁히지 않는다', (
   assert.ok(sel('점심 12시에 김대리 만나').includes('calendar_app_events'));
   assert.ok(pick('점심 9천원 썼어')!.has('flowledger')); // 금액·썼어는 확실한 단서
 });
+
+test('"하자고" 같은 말투는 월세 하자로 보지 않지만 하자 등록은 월세', () => {
+  assert.ok(!pick('커피 한잔 하자고 연락해')); // 단서 없음
+  assert.ok(pick('101호 누수 하자 등록해줘')!.has('leaselog'));
+  assert.ok(pick('현관 하자가 생겼어')!.has('leaselog'));
+});

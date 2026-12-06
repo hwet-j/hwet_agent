@@ -15,7 +15,7 @@ export const ALL_GROUPS: readonly ToolGroup[] = ['calendar', 'flowledger', 'leas
 const KEYWORDS: Record<ToolGroup, RegExp> = {
   calendar: /일정|약속|캘린더|달력|모임|회의|미팅|스케줄|예약|생일|기념일|음력|구글|매월|매주|매년|옮겨|미뤄|당겨|calendar/i,
   flowledger: /가계부|지출|수입|소비|결제|영수증|식비|카테고리|예산|월급|급여|이체|통장|\d\s*(?:원|만\s*원|천\s*원|만)|썼|샀|구독|flowledger/i,
-  leaselog: /월세|세입자|호실|\d+\s*호|미납|공실|수리|하자|보증금|만기|임대|임차|입주|퇴실|관리비|납부|계약|건물|leaselog/i,
+  leaselog: /월세|세입자|호실|\d+\s*호|미납|공실|수리|하자(?:가|를|도|\s*(?:등록|접수|처리|보수))|보증금|만기|임대|임차|입주|퇴실|관리비|납부|계약|건물|leaselog/i,
   routinelog: /약\s*(?:먹|복용|시간|챙|알림)|먹었|복용|복약|영양제|비타민|루틴|습관|운동|러닝|헬스|스트레칭|연속|routinelog/i,
   launcher: /열어|틀어|켜|음악|노래|재생|볼륨|소리|길\s*안내|가는\s*길|내비|타이머|알람|전화|문자|유튜브|다음\s*곡|멈춰|일시정지|앱/i,
   worldbrief: /뉴스|세계|세상|이슈|브리프|브리핑|국제/i,
