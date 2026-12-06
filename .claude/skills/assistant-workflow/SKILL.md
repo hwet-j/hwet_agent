@@ -1,22 +1,29 @@
 ---
 name: assistant-workflow
-description: 개인 AI 비서 앱(com.hwetj.assistant, Expo)을 수정·빌드할 때 읽는 작업 규칙. API 키, 연결 방식, 캐싱, 다른 앱 연동(LeaseLog 등), 전체 앱 빌드 전에 사용.
+description: 개인 AI 비서 앱(com.hwetj.assistant, Expo SDK 58, 저장소 hwet_agent의 app/)을 수정할 때 읽는 작업 규칙. API 키·연결 방식, 캐싱·대화 기록, 다른 앱 연동(월세·캘린더·가계부·루틴), 구글 캘린더, 전체 앱 빌드 전에 사용.
 ---
 
 # 비서 앱 작업 규칙
-앱은 `app/` (Expo SDK 58, Anthropic SDK). 문서는 `docs/`.
+앱은 `app/` (Expo SDK 58, Anthropic SDK 도구 호출 루프). `app/AGENTS.md` 의 Expo 규칙(API 는 기억 말고 현재 SDK 문서 확인)과 `docs/`(`connector-spec.md`, `google-calendar-setup.md`)를 먼저 본다.
+
+## 구조 (`app/src/`)
+- `agent/` 대화 루프 `agent.ts`, `history.ts`(대화 10턴 제한·캐시 마크), `chatStore.ts`, `tool.ts`, `connPure.ts`·`usagePure.ts`(순수 로직).
+- `core/` 설정(`settings.ts`, 연결 방식)·사용량(`usage.ts`)·활동 기록. `builtin/tools.ts` 할 일·메모(로컬 SQLite).
+- `integrations/` 앱별 연동: `leaselog`, `calendar`, `flowledger`, `routinelog`(각각 `tools.ts`+`pure.ts`), `google/`(캘린더 API·로그인), 공통 `bridge`/`snapshot`/`status`(+`*Pure.ts`), `catalog.ts`.
+- `connectors/` 매니페스트(JSON)로 등록하는 사용자 앱 연동. `app/` 라우트: 대화(`index`), `settings`, `connectors`, `history`. `modules/assistant-bridge/` 네이티브 모듈.
+- 새 로직은 `*Pure.ts` 처럼 RN·Expo import 없이 분리해 `tests/*.test.mts`(Node `--test`)에서 돌게 한다. 테스트가 `agent.ts` 를 직접 import 하면 확장자 없는 import 때문에 깨진다.
 
 ## 지켜야 할 것
-- API 키·토큰은 앱 설정 화면에서만 입력. 채팅·코드·로그·커밋에 넣지 않는다 (SecureStore 에 저장).
-- 연결 방식은 두 가지: 직접 API 키 / Databricks AI Gateway(`https://<워크스페이스>/ai-gateway/anthropic`, Bearer 토큰, 모델명 `databricks-claude-sonnet-5-5`).
-- 비용 절감 유지: 안정 시스템 블록·마지막 도구·마지막 메시지에 `cache_control`, 대화는 최근 10턴만 전송. 캐시가 거부되면 끄고 재시도하는 폴백을 깨지 않는다.
-- 사용량은 kv `usage_stats` 에 저장하고 설정 화면에 표시한다.
-- 다른 앱 연동(LeaseLog `rentmanager://assistant[-bg]`, 스냅샷 ContentProvider 등)은 상대 앱의 CLAUDE.md 와 버전 호환(구버전 폴백)을 확인하고 바꾼다.
-- 테스트의 순수 로직은 `agent/*Pure.ts`·`history.ts` 처럼 import 없이 돌아가게 분리 (`tests/*.test.mts`).
+- API 키·토큰은 앱 설정 화면에서만 입력, 저장은 SecureStore. 채팅·코드·로그·커밋에 넣지 않는다.
+- 연결 방식 2가지(`Connection`): 직접 API 키 / Databricks AI Gateway(`https://<워크스페이스>/ai-gateway/anthropic`, Bearer 토큰, 모델명 `databricks-claude-sonnet-5-5`). 한쪽을 바꿀 때 다른 쪽이 깨지지 않게 한다.
+- 비용 절감 유지: 안정 시스템 블록·마지막 도구·마지막 메시지에 `cache_control`, 최근 10턴만 전송, 캐시가 거부되면 끄고 재시도하는 폴백. 사용량은 kv `usage_stats` 에 쌓아 설정 화면에 표시.
+- 다른 앱 연동은 상대 앱 규칙을 따른다: LeaseLog `rentmanager://assistant[-bg]`(구버전은 폴백)·스냅샷 ContentProvider, 가계부·루틴 ContentProvider(`com.hwetj.assistant` 만 허용), 캘린더 `calendarapp://assistant`. 연락처·계좌·메모는 응답으로 받지도, 모델에 보내지도 않는다. 쓰기는 폼 우선, `auto:true` 는 입금·수리처럼 명시된 경우만.
+- 구글 클라이언트 ID 는 코드에 박지 않고 빌드 변수로 주입한다 (`docs/google-calendar-setup.md`).
 
 ## 확인
-- `app/` 에서 `package.json` 의 test / typecheck / lint 스크립트를 실행한 뒤 PR.
-- 머지 후에는 `hwet_agent` 의 `all-apps.yml` 을 `ref=main` 으로 실행해 completed/success 를 **실제로 확인한 다음** 한 줄로 보고한다. 이 워크플로가 모든 앱의 최신 APK 를 만든다.
+- `app/` 에서 `npm test`, `npm run typecheck`, `npm run lint`(= `expo lint`). 패키지는 `npx expo install`.
+- 빌드: `.github/workflows/build-apk.yml`. 머지 후 `all-apps.yml`(ref main, 모든 앱 APK 빌드)을 실행해 completed/success 를 **실제로 확인한 뒤** 한 줄로 보고. 실행은 `head_sha` 로 구분.
+- 새 연동 앱을 추가하면 `integrations/catalog.ts`·`status` 와 `all-apps.yml` 대상도 함께 갱신한다.
 
 ## 커밋 / PR (반드시)
 - 작성자는 정회창 / hwet-j (`81364742+hwet-j@users.noreply.github.com`). 로컬 git 설정이 다르면 `-c user.name=정회창 -c user.email=81364742+hwet-j@users.noreply.github.com` 로 지정.
