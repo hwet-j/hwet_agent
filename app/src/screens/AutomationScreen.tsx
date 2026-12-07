@@ -18,7 +18,7 @@ import * as TaskManager from 'expo-task-manager';
 const EMPTY: AutomationState = { digest: { enabled: false, hour: 8, minute: 0 }, missed: false, leaseCal: false, update: false };
 
 /** 켜 둔 자동화와 마지막 실행 시각을 한곳에서 보고 켜고 끄는 화면 */
-export default function AutomationScreen() {
+export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
   const [s, setS] = useState<AutomationState>(EMPTY);
   const [runs, setRuns] = useState<Runs>({});
   const [upd, setUpd] = useState<LatestRelease | null>(null);
@@ -49,7 +49,7 @@ export default function AutomationScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top']}>
+      <SafeAreaView style={styles.flex} edges={embedded ? [] : ['top']}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle" style={styles.title}>자동화</ThemedText>
 

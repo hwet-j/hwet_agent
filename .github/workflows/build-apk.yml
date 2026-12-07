@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, 'ccr-*']
     paths-ignore: ['docs/**', '*.md']
+  pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
 
 permissions:
   contents: write
@@ -80,6 +83,7 @@ jobs:
           path: out/*.apk
 
       - name: Publish GitHub release
+        if: github.event_name != 'pull_request' # PR 에서는 빌드·테스트만 하고 릴리스는 만들지 않는다
         env:
           GH_TOKEN: ${{ github.token }}
           SHA1: ${{ steps.sha.outputs.sha1 }}
