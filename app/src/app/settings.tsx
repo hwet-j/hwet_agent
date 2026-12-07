@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { saveHistory } from '@/agent/chatStore';
 import { createClient } from '@/agent/agent';
-import { dbBaseUrl, scrub, type Provider } from '@/agent/connPure';
+import { dbBaseUrl, isDatabricksHost, scrub, type Provider } from '@/agent/connPure';
 import { inTokens, line as usageLine, type UsageStats } from '@/agent/usagePure';
 import { clearUsage, loadUsage, subscribeUsage, todayKey } from '@/core/usage';
 import { Button, Field, Section } from '@/components/ui';
@@ -86,9 +86,21 @@ export default function SettingsScreen() {
   const pickProvider = async (p: Provider) => { setProviderState(p); await setProvider(p); setTestMsg(''); };
   const saveDb = async () => {
     if (!dbBaseUrl(dbHost)) { Alert.alert('주소를 확인해 주세요', '예: adb-1234567890123456.7.azuredatabricks.net'); return; }
-    await setDbHost(dbHost);
-    if (dbTok.trim()) { await setDbToken(dbTok); setDbTok(''); setHasDbTok(true); }
-    Alert.alert('저장됨', '주소는 앱 설정에, 토큰은 기기 보안 저장소에 저장했어요.');
+    const commit = async () => {
+      await setDbHost(dbHost);
+      if (dbTok.trim()) { await setDbToken(dbTok); setDbTok(''); setHasDbTok(true); }
+      Alert.alert('저장됨', '주소는 앱 설정에, 토큰은 기기 보안 저장소에 저장했어요.');
+    };
+    // 주소를 잘못 입력하면 토큰이 엉뚱한 곳으로 가므로, 알려진 Databricks 도메인이 아니면 확인을 받는다
+    if (!isDatabricksHost(dbHost)) {
+      Alert.alert(
+        'Databricks 주소가 아니에요',
+        `${dbBaseUrl(dbHost) ? new URL(dbBaseUrl(dbHost) as string).host : dbHost} 로 요청과 토큰이 전송돼요. 주소가 맞는지 확인해 주세요.`,
+        [{ text: '취소', style: 'cancel' }, { text: '그래도 저장', style: 'destructive', onPress: () => { void commit(); } }],
+      );
+      return;
+    }
+    await commit();
   };
   const testConn = async () => {
     setTesting(true); setTestMsg('');

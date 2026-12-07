@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { runTurn, trimHistory, type History } from '@/agent/agent';
+import { scrub } from '@/agent/connPure';
 import { loadHistory, saveHistory } from '@/agent/chatStore';
 import { line as usageLine } from '@/agent/usagePure';
 import { loadUsage, recordUsage, resetChatUsage, subscribeUsage } from '@/core/usage';
@@ -286,7 +287,7 @@ export default function ChatScreen() {
         setHistory([]);
         setError('이전 대화 기록과 호환되지 않아 기록을 정리했어요. 같은 말을 한 번 더 보내 주세요.');
       } else {
-        setError(msg);
+        setError(scrub(msg));
         historyRef.current = trimHistory(await loadHistory());
         setHistory(historyRef.current);
       }
