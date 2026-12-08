@@ -232,6 +232,11 @@ export default function ChatScreen() {
       setError('설정 탭에서 연결(Claude API 키 또는 Databricks)을 먼저 입력해 주세요.');
       return null;
     }
+    // 날짜가 바뀌었거나 오래 지난 대화는 이어 가지 않는다 (이전 요청과 상관없는 새 요청)
+    if ((await loadHistory()).length === 0 && historyRef.current.length > 0) {
+      historyRef.current = [];
+      setHistory([]);
+    }
     setLastText(userText);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
