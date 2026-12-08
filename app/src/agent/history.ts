@@ -45,6 +45,17 @@ export function withCacheMark(h: History): History {
   return [...h.slice(0, -1), { ...last, content: blocks } as never];
 }
 
+/** 같은 날(기기 시간대 기준)이고 마지막 대화 후 IDLE_HOURS 시간이 안 지났을 때만 대화를 이어 간다.
+ *  날짜가 바뀌었거나 오래 지난 뒤의 요청은 이전 요청과 상관없는 새 요청이므로, 지난 대화를 보내지 않는다 (토큰 낭비와 엉뚱한 수정 방지).
+ *  마지막 시각을 모르는 옛 저장 데이터도 이어 가지 않는다. */
+export const CHAT_IDLE_HOURS = 6;
+export function isChatStale(lastAt: number | null | undefined, now: number = Date.now(), idleHours = CHAT_IDLE_HOURS): boolean {
+  if (!lastAt || !Number.isFinite(lastAt) || lastAt > now + 60_000) return true;
+  if (now - lastAt >= idleHours * 3_600_000) return true;
+  const a = new Date(lastAt), b = new Date(now);
+  return a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth() || a.getDate() !== b.getDate();
+}
+
 /** 대화가 길어질 때 오래된 "턴" 단위로 잘라낸다. tool_use/tool_result 쌍이 깨지지 않도록 사용자 텍스트 메시지에서 시작한다. */
 export function trimHistory(history: History, maxTurns = 10): History {
   const starts = history.flatMap((m, i) => (m.role === 'user' && typeof m.content === 'string' ? [i] : []));
