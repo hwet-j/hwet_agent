@@ -9,6 +9,7 @@ import type { Connection } from './connPure';
 import { trimHistory, withCacheMark } from './history';
 import { memoryBlock } from './memoryPure';
 import type { ActivityKind, ActivityStatus } from '../core/activityTypes';
+import { pickModel } from './modelPickPure';
 import { selectGroups, selectTools, type ToolGroup } from './toolSelectPure';
 import type { AgentTool } from './tool';
 
@@ -116,6 +117,8 @@ export type RunOptions = {
   /** 모델 연결 정보 (Anthropic 키 또는 Databricks 주소+토큰) */
   conn: Connection;
   model: string;
+  /** 가벼운 모델 이름(설정). 새 대화의 짧은 한 앱 요청에만 쓴다. 비어 있으면 안 씀 */
+  lightModel?: string;
   history: History;
   /** 답변을 핵심만 간략하게 (기본 true) */
   brief?: boolean;
@@ -180,6 +183,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
   const byName = new Map(opts.tools.map((t) => [t.name, t]));
   // 질문·대화에 맞는 연동 앱 도구만 보낸다 (이 요청 동안 고정: 도구 호출 반복 중에 바뀌면 안 된다)
   const groups = selectGroups({ userText: opts.userText, history: opts.history, hasImages: (opts.images?.length ?? 0) > 0 });
+  const model = pickModel({ main: opts.model, light: opts.lightModel, userText: opts.userText, historyLen: opts.history.length, hasImages: (opts.images?.length ?? 0) > 0, groupCount: groups ? groups.size : null });
   const sentTools = selectTools(opts.tools, groups);
   const clientTools: Anthropic.Tool[] = sentTools.map((t, i, all) => ({
     name: t.name,
@@ -221,7 +225,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
       res = await callModel(
         client,
         {
-          model: opts.model,
+          model,
           // 적응형 thinking 의 토큰도 max_tokens 에 포함되므로 여유 있게 잡는다.
           max_tokens: 4096,
           system: cacheOn ? system : system.map((b) => ({ type: 'text' as const, text: b.text })),

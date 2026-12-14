@@ -4,6 +4,7 @@ import type { AgentTool } from '@/agent/tool';
 import { isGoogleConnected } from '../google/auth';
 import { addEvent, deleteEvent, getEventLite, listEvents, updateEvent } from '../google/calendar';
 import { bridge } from '../bridge';
+import { serialApp } from '../serial';
 import { readSnapshot } from '../snapshot';
 import { pickCalendar } from '../snapshotPure';
 import { buildCalendarAddLink, buildCalendarDeepLink, buildCalendarDeleteLink, buildCalendarUpdateLink, buildCalendarEventsQuery, describeEvent, normalizeChanges, type NewEvent } from './pure';
@@ -78,7 +79,11 @@ const calendarAppEventsTool: AgentTool = {
 };
 
 /** 캘린더 앱에 명령 링크를 보내고 회신을 기다린다 (등록·수정·삭제 공통) */
-async function sendToCalendarApp(link: { id: string; url: string }, what: string) {
+function sendToCalendarApp(link: { id: string; url: string }, what: string) {
+  return serialApp(() => sendToCalendarAppNow(link, what));
+}
+
+async function sendToCalendarAppNow(link: { id: string; url: string }, what: string) {
   const reply = bridge.wait(link.id, 'calendar', 25_000);
   reply.catch(() => {});
   try {
