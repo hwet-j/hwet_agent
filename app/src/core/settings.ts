@@ -44,6 +44,12 @@ export async function getModel(): Promise<string> {
 }
 export const setModel = (m: string) => kvSet('model', m.trim() || DEFAULT_MODEL);
 
+/** 가벼운 모델 이름. 비어 있으면(기본) 쓰지 않는다 */
+export async function getLightModel(): Promise<string> {
+  return (await kvGet('model_light')) ?? '';
+}
+export const setLightModel = (m: string) => kvSet('model_light', m.trim());
+
 export type BriefingSettings = { enabled: boolean; hour: number; minute: number };
 const BRIEFING_DEFAULT: BriefingSettings = { enabled: false, hour: 8, minute: 0 };
 

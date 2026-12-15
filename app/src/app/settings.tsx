@@ -38,6 +38,8 @@ import {
   setApiKey,
   setBriefing,
   setModel,
+  getLightModel,
+  setLightModel,
   getBriefReply,
   setBriefReply,
   getWebSearch,
@@ -50,6 +52,7 @@ export default function SettingsScreen() {
   const [hasKey, setHasKey] = useState(false);
   const [key, setKey] = useState('');
   const [model, setModelText] = useState(DEFAULT_MODEL);
+  const [lightModel, setLightModelText] = useState('');
   const [brEnabled, setBrEnabled] = useState(false);
   const [hour, setHour] = useState('8');
   const [minute, setMinute] = useState('0');
@@ -140,6 +143,7 @@ export default function SettingsScreen() {
     (async () => {
       setHasKey(!!(await getApiKey()));
       setModelText(await getModel());
+      setLightModelText(await getLightModel());
       const b = await getBriefing();
       setBrEnabled(b.enabled);
       setHour(String(b.hour));
@@ -228,6 +232,9 @@ export default function SettingsScreen() {
             )}
             <ThemedText type="smallBold">모델</ThemedText>
             <Field value={model} onChangeText={setModelText} onEndEditing={() => setModel(model)} />
+            <ThemedText type="smallBold">가벼운 모델 (선택)</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">비워 두면 쓰지 않아요. 모델 이름을 적으면 새 대화의 짧은 한 앱 요청(예: 점심 9천원, 오늘 일정)만 이 모델로 처리해 토큰을 아껴요. 이어지는 대화·사진·긴 요청은 위 모델을 그대로 써요.</ThemedText>
+            <Field value={lightModel} onChangeText={setLightModelText} onEndEditing={() => setLightModel(lightModel)} placeholder="예: claude-haiku-5-5" />
           </Section>
 
           <Section collapsible defaultOpen={false}

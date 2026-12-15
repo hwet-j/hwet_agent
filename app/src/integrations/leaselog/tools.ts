@@ -2,6 +2,7 @@ import { Linking } from 'react-native';
 
 import type { AgentTool } from '@/agent/tool';
 import { bridge } from '../bridge';
+import { serialApp } from '../serial';
 import { readSnapshot } from '../snapshot';
 import { pickLeaselog } from '../snapshotPure';
 import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaselogQueryLink, QUERY_WHATS, REPAIR_KINDS, screenForQuery, SHOW_SCREENS, type LeaselogOp } from './pure';
@@ -24,7 +25,12 @@ async function open(op: LeaselogOp, input: Record<string, unknown>, what: string
 
 
 /** 납부·수리를 폼 없이 바로 저장한다: LeaseLog 를 잠깐 열어 저장하게 하고 결과를 기다린다(저장은 LeaseLog 가 하고, 사용자가 저장 버튼을 누를 필요가 없다) */
-async function saveAuto(op: 'record_payment' | 'register_repair', input: Record<string, unknown>, label: string) {
+function saveAuto(op: 'record_payment' | 'register_repair', input: Record<string, unknown>, label: string) {
+  buildLeaselogAutoLink(op, input); // 입력 검증은 줄을 서기 전에 (잘못된 요청이 다른 요청을 막지 않게)
+  return serialApp(() => saveAutoNow(op, input, label));
+}
+
+async function saveAutoNow(op: 'record_payment' | 'register_repair', input: Record<string, unknown>, label: string) {
   const { id, url, bgUrl } = buildLeaselogAutoLink(op, input); // 입력 검증 실패 시 여기서 예외
   const reply = bridge.wait(id, 'leaselog', 25_000);
   reply.catch(() => {});
