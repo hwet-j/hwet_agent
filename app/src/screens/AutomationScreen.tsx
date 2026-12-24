@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { AUTO_TASK } from '@/automation/background';
-import { loadAutomationState, setDigest, setLeaseCal, setMissed, setUpdate, type AutomationState, type Result } from '@/automation/controls';
+import { loadAutomationState, setDigest, setDigestBrief, setLeaseCal, setMissed, setUpdate, type AutomationState, type Result } from '@/automation/controls';
 import { getRuns } from '@/automation/status';
 import { RELEASES_PAGE, fetchLatestRelease, ownBuildNumber } from '@/automation/update';
 import { shouldNotify, type LatestRelease } from '@/automation/updatePure';
@@ -57,7 +57,7 @@ export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
             title={`지금 ${onCount}개 켜져 있어요`}
             hint={`백그라운드 작업: ${registered ? '등록됨' : '꺼짐'} · 시스템이 마지막으로 깨운 시각: ${formatAgo(runs.task, now)}. 안드로이드가 절전 상태에서 작업을 미룰 수 있어서 알림이 몇 분~수십 분 늦을 수 있어요. 배터리 설정에서 이 앱을 "제한 없음"으로 두면 더 잘 동작해요.`}>
             <ThemedText type="small" themeColor="textSecondary">
-              {registered || onCount === 0 ? '아래에서 필요한 자동화를 켜 보세요. 모두 AI를 쓰지 않아 비용이 들지 않아요.' : '켜진 자동화가 있는데 백그라운드 작업이 꺼져 있어요. 아래 스위치를 껐다 켜 주세요.'}
+              {registered || onCount === 0 ? '아래에서 필요한 자동화를 켜 보세요. 알림 자체는 AI를 쓰지 않아 비용이 들지 않아요.' : '켜진 자동화가 있는데 백그라운드 작업이 꺼져 있어요. 아래 스위치를 껐다 켜 주세요.'}
             </ThemedText>
           </Section>
 
@@ -73,6 +73,10 @@ export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
               <ThemedText>분</ThemedText>
               <View style={styles.flex} />
               {s.digest.enabled && <Button title="시각 적용" kind="soft" onPress={() => setDigest(true, Number(hour), Number(minute)).then(apply)} />}
+            </View>
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>알림을 누르면 비서가 브리핑 (토큰 사용)</ThemedText>
+              <Switch value={!!s.digest.brief} onValueChange={(on) => setDigestBrief(on).then(apply)} />
             </View>
           </Section>
 

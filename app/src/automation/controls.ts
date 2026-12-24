@@ -8,7 +8,7 @@ import { getMissedReminder, setMissedReminder } from './missed';
 import { getUpdateNotify, setUpdateNotify } from './update';
 
 export interface AutomationState {
-  digest: { enabled: boolean; hour: number; minute: number };
+  digest: { enabled: boolean; hour: number; minute: number; brief?: boolean };
   missed: boolean;
   leaseCal: boolean;
   update: boolean;
@@ -17,7 +17,7 @@ export interface AutomationState {
 export async function loadAutomationState(): Promise<AutomationState> {
   const d = await getDigestSettings();
   return {
-    digest: { enabled: d.enabled, hour: d.hour, minute: d.minute },
+    digest: { enabled: d.enabled, hour: d.hour, minute: d.minute, brief: !!d.brief },
     missed: await getMissedReminder(),
     leaseCal: await getLeaseCalendar(),
     update: await getUpdateNotify(),
@@ -42,6 +42,12 @@ export async function setDigest(on: boolean, hour: number, minute: number): Prom
   const prev = await getDigestSettings();
   await setDigestSettings({ ...prev, enabled: on, hour: clamp(hour, 23), minute: clamp(minute, 59) });
   await resync(await loadAutomationState());
+  return { ok: true };
+}
+
+/** 요약 알림을 눌렀을 때 비서(AI)가 브리핑할지 */
+export async function setDigestBrief(on: boolean): Promise<Result> {
+  await setDigestSettings({ ...(await getDigestSettings()), brief: on });
   return { ok: true };
 }
 

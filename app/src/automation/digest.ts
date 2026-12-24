@@ -12,7 +12,7 @@ import { markRun } from './status';
 import { budgetAlerts, buildDigest, isDue, type DigestInput } from './digestPure';
 import { expiryDue, occupiedRooms, payDayToday, type Stages } from './leasePure';
 
-export type DigestSettings = { enabled: boolean; hour: number; minute: number; lastSent?: string };
+export type DigestSettings = { enabled: boolean; hour: number; minute: number; lastSent?: string; brief?: boolean };
 const DEFAULT: DigestSettings = { enabled: false, hour: 8, minute: 0 };
 const KEY = 'auto_digest';
 const CHANNEL = 'auto_digest';
@@ -121,7 +121,7 @@ export async function sendDigestIfDue(now = new Date()): Promise<boolean> {
     await Notifications.setNotificationChannelAsync(CHANNEL, { name: '오늘의 요약', importance: AndroidImportance.DEFAULT });
   }
   await Notifications.scheduleNotificationAsync({
-    content: { title: d.title, body: d.body, data: { type: 'auto_digest' } },
+    content: { title: d.title, body: d.body, data: { type: s.brief ? 'briefing' : 'auto_digest' } },
     trigger: { channelId: CHANNEL },
   });
   if (pendingStages) await kvSet(STAGES_KEY, JSON.stringify(pendingStages));
