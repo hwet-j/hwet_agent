@@ -7,6 +7,7 @@ import { createClient } from '@/agent/agent';
 import { dbBaseUrl, isDatabricksHost, scrub, type Provider } from '@/agent/connPure';
 import { inTokens, line as usageLine, type UsageStats } from '@/agent/usagePure';
 import { clearUsage, loadUsage, subscribeUsage, todayKey } from '@/core/usage';
+import { SetupCheck } from '@/components/setup-check';
 import { Button, Field, Section } from '@/components/ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -169,6 +170,8 @@ export default function SettingsScreen() {
       <SafeAreaView style={styles.flex} edges={['top']}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle" style={styles.title}>설정</ThemedText>
+
+          <SetupCheck />
 
           <Section collapsible defaultOpen={false}
             title="연결 방식 (Anthropic / Databricks)"
