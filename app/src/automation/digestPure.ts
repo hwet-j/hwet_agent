@@ -30,7 +30,7 @@ export function budgetAlerts(
   return budgets
     .filter((b) => b.amount > 0)
     .map((b) => {
-      const sum = spent.filter((t) => b.category == null || t.category === b.category).reduce((s, t) => s + t.amount, 0);
+      const sum = spent.filter((t) => b.category == null || t.category === b.category || !!t.category?.startsWith(`${b.category}>`)).reduce((s, t) => s + t.amount, 0);
       return { category: b.category ?? '전체', pct: Math.floor((sum / b.amount) * 100), over: sum - b.amount };
     })
     .filter((a) => a.pct >= 80)
