@@ -2,13 +2,14 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { kvGet, kvSet } from '@/core/db';
+import { getDb, kvGet, kvSet } from '@/core/db';
+import { AUTHORITY as LEDGER_AUTHORITY, type LedgerQuery } from '@/integrations/flowledger/pure';
 import { callProvider } from '../../modules/assistant-bridge';
 import { readSnapshot } from '@/integrations/snapshot';
 import { pickCalendar, pickLeaselog } from '@/integrations/snapshotPure';
 import { AUTHORITY as ROUTINE_AUTHORITY, dayItems, type RoutineQuery } from '@/integrations/routinelog/pure';
 import { markRun } from './status';
-import { buildDigest, isDue, type DigestInput } from './digestPure';
+import { budgetAlerts, buildDigest, isDue, type DigestInput } from './digestPure';
 import { expiryDue, occupiedRooms, payDayToday, type Stages } from './leasePure';
 
 export type DigestSettings = { enabled: boolean; hour: number; minute: number; lastSent?: string };
@@ -86,6 +87,22 @@ export async function gatherDigestInput(now = new Date()): Promise<DigestInput> 
         .map((x) => ({ routine: x.routine, slot: x.slot, status: x.status as 'pending' | 'overdue' }));
     }
   } catch { /* RoutineLog 없음 */ }
+
+  try {
+    const db = await getDb();
+    out.tasks = await db.getAllAsync<{ title: string; due: string }>(
+      "SELECT title, due FROM tasks WHERE done = 0 AND due IS NOT NULL AND due != '' AND substr(due, 1, 10) <= ? ORDER BY due, id LIMIT 20",
+      today,
+    );
+  } catch { /* 할 일 없음 */ }
+
+  try {
+    const r = await callProvider(LEDGER_AUTHORITY, 'query', { from: `${today.slice(0, 7)}-01`, to: today });
+    if (!r.error && r.json) {
+      const q = JSON.parse(r.json) as LedgerQuery;
+      out.budgets = budgetAlerts(q.budgets ?? [], q.transactions ?? [], today);
+    }
+  } catch { /* FlowLedger 없음 */ }
 
   return out;
 }
