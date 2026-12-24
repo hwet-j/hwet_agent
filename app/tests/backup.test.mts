@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { makeBackup, missingRows, parseBackup } from '../src/core/backupPure.ts';
+import { makeBackup, memoriesToAdd, missingRows, parseBackup } from '../src/core/backupPure.ts';
 
 const task = { title: '장보기', due: null, done: 0, created_at: '2026-12-01T00:00:00Z' };
 const note = { title: '메모', body: '내용', created_at: '2026-12-01T00:00:00Z' };
@@ -16,4 +16,11 @@ test('다른 파일·깨진 내용은 거절', () => {
   assert.throws(() => parseBackup('abc'), /JSON/);
   assert.throws(() => parseBackup('{"app":"x"}'), /비서 백업/);
   assert.throws(() => parseBackup(JSON.stringify({ ...makeBackup([], [], []), tasks: [{ title: 1 }] })), /올바르지/);
+});
+
+test('기억은 남는 자리만큼만: 기존 것을 밀어내지 않는다', () => {
+  const cur = Array.from({ length: 49 }, (_, i) => ({ text: `c${i}` }));
+  const inc = ['c0', 'n1', 'n2'].map((text) => ({ id: text, text, at: 'x' }));
+  assert.deepEqual(memoriesToAdd(cur, inc).map((m) => m.text), ['n2']);
+  assert.deepEqual(memoriesToAdd([...cur, { text: 'z' }], inc), []);
 });

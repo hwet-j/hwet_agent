@@ -4,7 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import { loadMemories, rememberText } from '@/agent/memory';
 
-import { makeBackup, missingRows, parseBackup, type NoteRow, type TaskRow } from './backupPure';
+import { makeBackup, memoriesToAdd, missingRows, parseBackup, type NoteRow, type TaskRow } from './backupPure';
 import { getDb } from './db';
 
 async function rows() {
@@ -36,12 +36,9 @@ export async function importBackup(): Promise<{ tasks: number; notes: number; me
     for (const t of add.tasks) await db.runAsync('INSERT INTO tasks (title, due, done, created_at) VALUES (?, ?, ?, ?)', t.title, t.due ?? null, t.done, t.created_at);
     for (const n of add.notes) await db.runAsync('INSERT INTO notes (title, body, created_at) VALUES (?, ?, ?)', n.title, n.body, n.created_at);
   });
-  const before = (await loadMemories()).map((m) => m.text);
-  let memories = 0;
-  for (const m of backup.memories) {
-    if (before.includes(m.text)) continue;
-    await rememberText(m.text);
-    memories++;
-  }
+  // 기억은 개수 제한이 있어, 남는 자리만큼만 넣는다 (넘치게 넣으면 기존 기억이 밀려난다)
+  const fresh = memoriesToAdd(await loadMemories(), backup.memories);
+  for (const m of fresh) await rememberText(m.text);
+  const memories = fresh.length;
   return { tasks: add.tasks.length, notes: add.notes.length, memories };
 }

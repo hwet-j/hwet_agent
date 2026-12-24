@@ -33,6 +33,14 @@ export function parseBackup(text: string): Backup {
 const taskKey = (t: TaskRow) => JSON.stringify([t.title, t.due ?? null, t.created_at]);
 const noteKey = (n: NoteRow) => JSON.stringify([n.title, n.body, n.created_at]);
 
+/** 없는 기억을 남는 자리만큼만 고른다 (최근 것 우선) */
+export function memoriesToAdd(current: { text: string }[], incoming: MemoryRow[], max = 50): MemoryRow[] {
+  const have = new Set(current.map((m) => m.text));
+  const fresh = incoming.filter((m) => !have.has(m.text));
+  const room = Math.max(0, max - current.length);
+  return room ? fresh.slice(-room) : [];
+}
+
 /** 지금 데이터에 없는 것만 고른다 (기존 데이터는 지우거나 바꾸지 않는다) */
 export function missingRows(backup: Backup, tasks: TaskRow[], notes: NoteRow[]): { tasks: TaskRow[]; notes: NoteRow[] } {
   const haveT = new Set(tasks.map(taskKey));
