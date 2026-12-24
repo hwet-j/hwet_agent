@@ -61,7 +61,7 @@ export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
             </ThemedText>
           </Section>
 
-          <Section title="오늘의 요약 알림" hint={`정한 시각 이후 하루 한 번, 오늘 일정·남은 복약과 루틴·월세 미납·납부일·계약 만기 임박을 알려요. 마지막 알림: ${formatAgo(runs.digest, now)}`}>
+          <Section title="오늘의 요약 알림" hint={`정한 시각 이후 하루 한 번, 오늘 일정·남은 복약과 루틴·마감 할 일·예산 80% 이상·월세 미납·납부일·계약 만기 임박을 알려요. 마지막 알림: ${formatAgo(runs.digest, now)}`}>
             <View style={styles.row}>
               <ThemedText style={styles.flex}>요약 알림 받기</ThemedText>
               <Switch value={s.digest.enabled} onValueChange={(on) => setDigest(on, Number(hour), Number(minute)).then(apply)} />

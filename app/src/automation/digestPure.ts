@@ -11,6 +11,30 @@ export interface DigestInput {
   expiring?: { where: string; daysLeft: number }[] | null;
   /** 오늘이 납부일인 호실 */
   payToday?: string[] | null;
+  /** 마감이 오늘이거나 지난 할 일 */
+  tasks?: { title: string; due: string }[] | null;
+  /** 이번 달 예산의 80% 이상 쓴 항목 */
+  budgets?: BudgetAlert[] | null;
+}
+
+export type BudgetAlert = { category: string; pct: number; over: number };
+
+/** 이번 달 지출로 예산 대비 80% 이상인 항목 (전체 예산은 category=null) */
+export function budgetAlerts(
+  budgets: { category: string | null; amount: number }[],
+  tx: { type: string; amount: number; date: string; category?: string | null }[],
+  today: string,
+): BudgetAlert[] {
+  const month = today.slice(0, 7);
+  const spent = tx.filter((t) => t.type === 'expense' && t.date.startsWith(month) && t.date <= today);
+  return budgets
+    .filter((b) => b.amount > 0)
+    .map((b) => {
+      const sum = spent.filter((t) => b.category == null || t.category === b.category || !!t.category?.startsWith(`${b.category}>`)).reduce((s, t) => s + t.amount, 0);
+      return { category: b.category ?? '전체', pct: Math.floor((sum / b.amount) * 100), over: sum - b.amount };
+    })
+    .filter((a) => a.pct >= 80)
+    .sort((a, b) => b.pct - a.pct);
 }
 
 const won = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}원`;
@@ -31,6 +55,15 @@ export function buildDigest(i: DigestInput): { title: string; body: string; empt
     lines.push(`복약·루틴 ${i.routinesLeft.length}건 남음${late ? `(놓친 ${late})` : ''}: ${shown.join(' · ')}${i.routinesLeft.length > 3 ? ' …' : ''}`);
   }
 
+  if (i.tasks?.length) {
+    const late = i.tasks.filter((t) => t.due.slice(0, 10) < i.today).length;
+    lines.push(`마감 할 일 ${i.tasks.length}건${late ? `(지남 ${late})` : ''}: ${i.tasks.slice(0, 3).map((t) => t.title).join(' · ')}${i.tasks.length > 3 ? ' …' : ''}`);
+  }
+
+  if (i.budgets?.length) {
+    lines.push(`예산: ${i.budgets.slice(0, 3).map((b) => `${b.category} ${b.over > 0 ? `${won(b.over)} 초과` : `${b.pct}% 사용`}`).join(' · ')}${i.budgets.length > 3 ? ' …' : ''}`);
+  }
+
   if (i.unpaid?.length) {
     const total = i.unpaid.reduce((s, u) => s + (u.remaining || 0), 0);
     const over = i.unpaid.filter((u) => u.overdue).length;
@@ -47,7 +80,7 @@ export function buildDigest(i: DigestInput): { title: string; body: string; empt
     lines.push(`계약 만기 임박: ${shown.join(' · ')}${i.expiring.length > 3 ? ` 외 ${i.expiring.length - 3}건` : ''}`);
   }
 
-  if (!lines.length) return { title: '오늘의 요약', body: '오늘은 챙길 일정·복약·미납이 없어요.', empty: true };
+  if (!lines.length) return { title: '오늘의 요약', body: '오늘은 챙길 일정·복약·할 일·미납이 없어요.', empty: true };
   return { title: '오늘의 요약', body: lines.join('\n'), empty: false };
 }
 

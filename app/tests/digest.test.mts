@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildDigest, isDue } from '../src/automation/digestPure.ts';
+import { budgetAlerts, buildDigest, isDue } from '../src/automation/digestPure.ts';
 
 test('일정·복약·미납을 한 줄씩 요약', () => {
   const d = buildDigest({
@@ -165,4 +165,21 @@ test('새 버전: APK 자산 주소를 함께 돌려준다(https 만)', () => {
   assert.equal(l?.apkUrl, 'https://github.com/x/assistant-40.apk');
   const bad = latestAssistantRelease([{ tag_name: 'assistant-apk-41', html_url: 'u', assets: [{ name: 'a.apk', browser_download_url: 'http://x/a.apk' }] }]);
   assert.equal(bad?.apkUrl, undefined);
+});
+
+test('마감 할 일과 예산 80% 이상을 알려 준다', () => {
+  const tx = [
+    { type: 'expense', amount: 90000, date: '2026-12-03', category: '식비' },
+    { type: 'expense', amount: 30000, date: '2026-12-10', category: '교통' },
+    { type: 'expense', amount: 50000, date: '2026-11-30', category: '교통' },
+    { type: 'income', amount: 999999, date: '2026-12-01', category: '식비' },
+  ];
+  const b = budgetAlerts([{ category: '식비', amount: 80000 }, { category: '교통', amount: 100000 }, { category: null, amount: 150000 }], tx, '2026-12-24');
+  assert.deepEqual(b, [{ category: '식비', pct: 112, over: 10000 }, { category: '전체', pct: 80, over: -30000 }]);
+  const d = buildDigest({ today: '2026-12-24', events: null, routinesLeft: null, unpaid: null, budgets: b, tasks: [{ title: '보험 갱신', due: '2026-12-20' }, { title: '장보기', due: '2026-12-24' }] });
+  assert.deepEqual(d.body.split('\n'), ['마감 할 일 2건(지남 1): 보험 갱신 · 장보기', '예산: 식비 10,000원 초과 · 전체 80% 사용']);
+});
+
+test('상위 분류 예산에는 하위 분류 지출도 들어간다', () => {
+  assert.equal(budgetAlerts([{ category: '식비', amount: 100 }], [{ type: 'expense', amount: 90, date: '2026-12-01', category: '식비>외식' }], '2026-12-24')[0].pct, 90);
 });
