@@ -13,7 +13,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { clearMemories, forgetMemories, loadMemories } from '@/agent/memory';
 import type { Memory } from '@/agent/memoryPure';
-import { applyBriefing } from '@/core/briefing';
+import { exportBackup, importBackup } from '@/core/backup';
 import { getPolicy, getSensitivity, openFullScreenSettings, savePolicy, setSensitivity, type Sensitivity, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
 import { WakeTest } from '@/components/wake-test';
 import { ago } from '@/integrations/statusPure';
@@ -33,10 +33,8 @@ import {
   setDbHost,
   setDbToken,
   setProvider,
-  getBriefing,
   getModel,
   setApiKey,
-  setBriefing,
   setModel,
   getLightModel,
   setLightModel,
@@ -46,16 +44,12 @@ import {
   setWebSearch,
 } from '@/core/settings';
 
-const clamp = (v: string, max: number) => Math.min(max, Math.max(0, parseInt(v, 10) || 0));
 
 export default function SettingsScreen() {
   const [hasKey, setHasKey] = useState(false);
   const [key, setKey] = useState('');
   const [model, setModelText] = useState(DEFAULT_MODEL);
   const [lightModel, setLightModelText] = useState('');
-  const [brEnabled, setBrEnabled] = useState(false);
-  const [hour, setHour] = useState('8');
-  const [minute, setMinute] = useState('0');
   const [gConnected, setGConnected] = useState(false);
   const [gEmail, setGEmail] = useState<string | null>(null);
   const [brief, setBrief] = useState(true);
@@ -144,10 +138,6 @@ export default function SettingsScreen() {
       setHasKey(!!(await getApiKey()));
       setModelText(await getModel());
       setLightModelText(await getLightModel());
-      const b = await getBriefing();
-      setBrEnabled(b.enabled);
-      setHour(String(b.hour));
-      setMinute(String(b.minute));
       setGConnected(await isGoogleConnected());
       setGEmail(await getGoogleEmail());
     })();
@@ -173,20 +163,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const saveBriefing = async (enabled: boolean) => {
-    const b = { enabled, hour: clamp(hour, 23), minute: clamp(minute, 59) };
-    const r = await applyBriefing(b);
-    if (!r.ok) {
-      setBrEnabled(false);
-      await setBriefing({ ...b, enabled: false });
-      Alert.alert('브리핑을 켤 수 없어요', r.reason);
-      return;
-    }
-    setBrEnabled(enabled);
-    setHour(String(b.hour));
-    setMinute(String(b.minute));
-    await setBriefing(b);
-  };
 
   return (
     <ThemedView style={styles.flex}>
@@ -460,19 +436,16 @@ export default function SettingsScreen() {
             <ThemedText type="small" themeColor="textSecondary">하단 탭의 「자동화」에서 켜고 끌 수 있어요.</ThemedText>
           </Section>
 
-          <Section collapsible defaultOpen={false} title="아침 브리핑 (선택)" hint="켜면 매일 정한 시각에 알림이 오고, 알림을 누르면 비서가 오늘 할 일과 메모를 정리해 줘요.">
-            <View style={styles.row}>
-              <ThemedText style={styles.flex}>브리핑 알림 받기</ThemedText>
-              <Switch value={brEnabled} onValueChange={saveBriefing} />
-            </View>
-            <View style={styles.row}>
-              <Field style={styles.time} value={hour} onChangeText={setHour} keyboardType="number-pad" maxLength={2} />
-              <ThemedText>시</ThemedText>
-              <Field style={styles.time} value={minute} onChangeText={setMinute} keyboardType="number-pad" maxLength={2} />
-              <ThemedText>분</ThemedText>
-              <View style={styles.flex} />
-              {brEnabled && <Button title="시각 적용" kind="soft" onPress={() => saveBriefing(true)} />}
-            </View>
+          <Section collapsible defaultOpen={false} title="백업" hint="할 일·메모·기억을 파일로 내보내요. API 키와 대화 기록은 담지 않아요. 불러오면 없는 것만 더해져요.">
+            <Button title="백업 파일 내보내기" onPress={async () => { try { await exportBackup(); } catch (e) { Alert.alert('내보내지 못했어요', e instanceof Error ? e.message : String(e)); } }} />
+            <Button title="백업에서 불러오기" kind="soft" onPress={async () => {
+              try {
+                const r = await importBackup();
+                if (!r) return;
+                setMems(await loadMemories());
+                Alert.alert('불러왔어요', `할 일 ${r.tasks} · 메모 ${r.notes} · 기억 ${r.memories}건을 더했어요.`);
+              } catch (e) { Alert.alert('불러오지 못했어요', e instanceof Error ? e.message : String(e)); }
+            }} />
           </Section>
 
           <Section title="대화">

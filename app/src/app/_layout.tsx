@@ -8,6 +8,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import '@/automation/background'; // 백그라운드 작업 정의 (앱 시작 시 한 번 실행되어야 함)
 import { sendDigestIfDue } from '@/automation/digest';
+import { migrateBriefing } from '@/core/briefing';
 import { bridge } from '@/integrations/bridge';
 import { resumeWakeWord } from '@/wakeword/control';
 
@@ -17,7 +18,7 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   // 앱을 열 때도 알림 시각이 지났는데 아직 안 보냈다면 보낸다
   useEffect(() => {
-    sendDigestIfDue().catch(() => {});
+    migrateBriefing().catch(() => {}).then(() => sendDigestIfDue()).catch(() => {});
   }, []);
   useEffect(() => {
     resumeWakeWord();
