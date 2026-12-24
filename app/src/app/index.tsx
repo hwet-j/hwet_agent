@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import * as Notifications from 'expo-notifications';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useIncomingShare } from 'expo-sharing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -30,7 +31,8 @@ import { VoiceOverlay } from '@/components/voice-overlay';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { logActivity } from '@/core/activity';
-import { pickPhoto, takePhoto, type Attachment } from '@/core/image';
+import { attachFromUri, pickPhoto, takePhoto, type Attachment } from '@/core/image';
+import { sharedDraft } from '@/core/sharePure';
 import { getVoiceSettings, type VoiceSettings } from '@/voice/settings';
 import { BRIEFING_PROMPT } from '@/core/briefing';
 import { RELEASES_PAGE } from '@/automation/update';
@@ -59,6 +61,26 @@ export default function ChatScreen() {
   const [lastText, setLastText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const attachRef = useRef<Attachment[]>([]);
+  // 다른 앱에서 공유한 글·사진은 입력창에 올리기만 하고 보내지 않는다(내용 확인 후 사용자가 보냄)
+  const { resolvedSharedPayloads, clearSharedPayloads } = useIncomingShare();
+  useEffect(() => {
+    if (resolvedSharedPayloads.length === 0) return;
+    const d = sharedDraft(resolvedSharedPayloads);
+    clearSharedPayloads();
+    (async () => {
+      await Promise.resolve(); // 입력창 갱신은 effect 본문 밖에서
+      if (d.text) setInput((prev) => (prev ? `${prev}\n${d.text}` : d.text));
+      for (const uri of d.images) {
+        try {
+          const a = await attachFromUri(uri);
+          attachRef.current = [...attachRef.current, a].slice(0, 3);
+          setAttachments(attachRef.current);
+        } catch {
+          Alert.alert('공유한 사진을 읽지 못했어요');
+        }
+      }
+    })();
+  }, [resolvedSharedPayloads, clearSharedPayloads]);
   const { q, listen, say } = useLocalSearchParams<{ q?: string; listen?: string; say?: string }>();
   const [voiceOpen, setVoiceOpen] = useState(false);
   /** 호출어로 받은 답을 읽은 뒤 이어서 듣는 중 (조용하면 자동으로 닫힘) */

@@ -14,6 +14,12 @@ const toAttachment = async (asset: ImagePicker.ImagePickerAsset): Promise<Attach
   return { uri: out.uri, data: out.base64, mediaType: 'image/jpeg' };
 };
 
+/** 다른 앱에서 공유받은 이미지 주소 → 첨부. 크기를 모르므로 한 번 그려 본 뒤 줄인다 */
+export async function attachFromUri(uri: string): Promise<Attachment> {
+  const probe = await ImageManipulator.ImageManipulator.manipulate(uri).renderAsync();
+  return toAttachment({ uri, width: probe.width } as ImagePicker.ImagePickerAsset);
+}
+
 /** 카메라로 촬영 (권한이 없으면 요청). 취소하면 null */
 export async function takePhoto(): Promise<Attachment | null> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
