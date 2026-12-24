@@ -32,6 +32,16 @@
       ],
       "expo-secure-store",
       [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["text/plain", "image/*"],
+            "multipleShareMimeTypes": ["image/*"]
+          }
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "영수증·문서를 촬영해 비서에게 보내려고 카메라를 사용해요.",
