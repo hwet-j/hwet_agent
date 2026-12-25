@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { stripThinking, trimHistory, withCacheMark, type History } from '../src/agent/history.ts';
+import { closeBrokenTurn, closeTurn, stripThinking, trimHistory, withCacheMark, type History } from '../src/agent/history.ts';
 
 const thinking = { type: 'thinking', thinking: '...', signature: 'sig-A' };
 const redacted = { type: 'redacted_thinking', data: 'xxx' };
@@ -85,4 +85,23 @@ test('대화 기록은 최근 10턴만 보낸다', () => {
   const t = trimHistory(h) as { content: string }[];
   assert.equal(t.length, 10);
   assert.equal(t[0].content, 'q5');
+});
+
+test('길이 제한으로 끊긴 응답의 실행되지 않은 tool_use 는 남기지 않는다 (남으면 이후 요청이 모두 400)', () => {
+  const h = [{ role: 'user', content: '기록해' }, { role: 'assistant', content: [thinking, { type: 'text', text: '기록할게요' }, toolUse] }] as unknown as History;
+  const blocks = (closeTurn(h)[1].content as any[]);
+  assert.deepEqual(blocks.map((b) => b.type), ['text', 'text']);
+  assert.equal((closeTurn([h[0], { role: 'assistant', content: [toolUse] }] as unknown as History)[1].content as any[])[0].type, 'text');
+  const ok = [h[0], { role: 'assistant', content: [{ type: 'text', text: '했어요' }] }] as unknown as History;
+  assert.deepEqual(closeTurn(ok), ok);
+});
+
+test('기록한 뒤 연결이 끊기면 도구 결과까지 남기고 안내를 붙인다', () => {
+  const h = [{ role: 'user', content: '점심 9천원' }, { role: 'assistant', content: [thinking, toolUse] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] }] as unknown as History;
+  const out = closeBrokenTurn(h, false) as any[];
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user', 'assistant']);
+  assert.deepEqual(out[1].content, [toolUse]);
+  assert.match(out[3].content, /이미 반영됐어요/);
+  const paused = [...h, { role: 'assistant', content: [{ type: 'text', text: '찾는 중' }] }] as History;
+  assert.equal(closeBrokenTurn(paused, true).length, 4);
 });
