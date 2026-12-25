@@ -20,7 +20,7 @@ export async function exportBackup(now = new Date()): Promise<void> {
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const f = new File(Paths.cache, `assistant-backup-${day}.json`);
   f.create({ overwrite: true });
-  f.write(JSON.stringify(makeBackup(tasks, notes, await loadMemories(), now)));
+  await f.write(JSON.stringify(makeBackup(tasks, notes, await loadMemories(), now)));
   await Sharing.shareAsync(f.uri, { mimeType: 'application/json', dialogTitle: '비서 백업 저장' });
 }
 

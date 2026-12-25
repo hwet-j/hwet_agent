@@ -34,6 +34,33 @@ export function stripThinking(history: History): History {
   return out;
 }
 
+/**
+ * 도구 호출 없이 끝난 응답을 저장할 모양으로. 길이 제한(max_tokens) 등으로 끊기면 실행되지 않은 tool_use 가 남을 수 있는데,
+ * 결과(tool_result)가 없는 tool_use 가 기록에 있으면 그 뒤 모든 요청이 400 으로 거부되므로 뺀다.
+ */
+export function closeTurn(history: History): History {
+  const last = history[history.length - 1];
+  if (last?.role !== 'assistant' || typeof last.content === 'string') return stripThinking(history);
+  const cut = last.content.some((b) => b.type === 'tool_use');
+  const content = last.content.filter((b) => b.type !== 'tool_use' && !isThinking(b) && !isServerTool(b));
+  if (cut || !content.length) content.push({ type: 'text', text: '답변이 중간에 끊겼어요. 마지막 작업은 실행하지 않았으니 다시 말씀해 주세요.' });
+  return stripThinking([...history.slice(0, -1), { role: 'assistant', content }]);
+}
+
+/**
+ * 기록·수정 도구를 이미 실행한 뒤 연결이 끊긴 턴을 저장할 모양으로. 통째로 되돌리면 비서가 한 일을 잊어
+ * "다시 해줘"에 같은 내용을 두 번 기록한다. 마지막 도구 결과까지 남기고 안내를 붙인다.
+ */
+export function closeBrokenTurn(history: History, stopped: boolean): History {
+  let end = history.length;
+  const isResult = (m: History[number]) => m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result');
+  while (end > 0 && !isResult(history[end - 1])) end--;
+  return stripThinking([...history.slice(0, end), {
+    role: 'assistant',
+    content: `${stopped ? '중단했어요.' : '연결이 끊겨 답변을 마치지 못했어요.'} 그 전에 실행한 작업은 이미 반영됐어요. 기록 탭에서 확인할 수 있어요.`,
+  }]);
+}
+
 /** 대화의 마지막 블록에 캐시 표시를 붙인 복사본 (도구 호출이 이어질 때 앞 내용을 다시 계산하지 않도록). 원본은 바꾸지 않는다 */
 export function withCacheMark(h: History): History {
   if (!h.length) return h;

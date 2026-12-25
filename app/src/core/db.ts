@@ -47,6 +47,8 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
       `);
       return db;
     })();
+    // 한 번 실패한 결과를 계속 돌려주지 않도록, 다음 호출에서 다시 연다
+    dbPromise.catch(() => { dbPromise = null; });
   }
   return dbPromise;
 }

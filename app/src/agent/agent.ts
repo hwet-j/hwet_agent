@@ -3,7 +3,7 @@ import { fetch as expoFetch } from 'expo/fetch';
 
 import { createApprovalGate } from './approvalGate';
 import { kindOf, statusOf, summarize, type ToolOutcome } from './activityPure';
-import { stripThinking, type History } from './history';
+import { closeBrokenTurn, closeTurn, stripThinking, type History } from './history';
 import { loadMemories } from './memory';
 import type { Connection } from './connPure';
 import { trimHistory, withCacheMark } from './history';
@@ -219,6 +219,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
   const system = systemPrompt(opts.brief ?? true, memoryBlock(await loadMemories().catch(() => [])), !!opts.webSearch, groups);
 
   const allowed = createApprovalGate(opts.confirm);
+  let wrote = false; // 이번 요청에서 기록·수정·삭제를 실제로 실행했는지
   let cacheOn = true; // 게이트웨이가 cache_control 을 거부하면 끄고 다시 시도
   for (let step = 0; step < MAX_STEPS; step++) {
     let res: Anthropic.Message;
@@ -249,6 +250,11 @@ export async function runTurn(opts: RunOptions): Promise<History> {
         step--;
         continue;
       }
+      if (wrote) {
+        const closed = closeBrokenTurn(forUi(history), !!opts.signal?.aborted);
+        opts.onUpdate(closed);
+        return closed;
+      }
       throw e;
     }
     try { opts.onUsage?.(res.usage); } catch { /* 집계 실패는 무시 */ }
@@ -257,7 +263,11 @@ export async function runTurn(opts: RunOptions): Promise<History> {
 
     // 긴 검색이 중간에 멈추면(pause_turn) 같은 대화를 그대로 이어서 요청한다
     if (res.stop_reason === 'pause_turn') continue;
-    if (res.stop_reason !== 'tool_use') return stripThinking(forUi(history));
+    if (res.stop_reason !== 'tool_use') {
+      const closed = closeTurn(forUi(history));
+      opts.onUpdate(closed);
+      return closed;
+    }
 
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const block of res.content) {
@@ -275,6 +285,7 @@ export async function runTurn(opts: RunOptions): Promise<History> {
           isError = true;
           outcome = 'denied';
         } else {
+          if (kindOf(tool) === 'write') wrote = true; // 실행 도중 실패해도 일부가 반영됐을 수 있다
           content = clip(await tool.run(input));
         }
       } catch (e) {
