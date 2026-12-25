@@ -64,6 +64,24 @@
           }
         }
       ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "TodayWidget",
+              "label": "오늘",
+              "description": "일정, 남은 약·루틴, 할 일, 월세 미납, 만료일, 이번 달 지출을 한 화면에서 봐요",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 3,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
       ["./plugins/withShortcuts", {"shortcuts": [{"id": "talk", "label": "말하기", "url": "hwetassistant:///?listen=1", "icon": "mic"}]}]
     ],
     "experiments": {

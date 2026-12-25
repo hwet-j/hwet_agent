@@ -31,7 +31,6 @@ class WakeListenActivity : Activity() {
     @Volatile var alive = false
     @Volatile var finished = false
     private const val MAX_TRIES = 3
-    private const val SAY_URI = "hwetassistant://?say="
   }
 
   private val main = Handler(Looper.getMainLooper())
@@ -140,14 +139,22 @@ class WakeListenActivity : Activity() {
       WakeWordService.testText = said.orEmpty()
       WakeWordService.testAt = System.currentTimeMillis()
     } else if (!said.isNullOrEmpty()) {
-      val i = Intent(Intent.ACTION_VIEW, Uri.parse("$SAY_URI${Uri.encode(said)}")).setPackage(packageName)
+      WakeWordService.putSaid(this, said)
+      val i = Intent(Intent.ACTION_VIEW, Uri.parse(WakeWordService.SAY_URI)).setPackage(packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
       try { startActivity(i) } catch (_: Throwable) {}
     }
     finish()
   }
 
+  /** 홈 버튼 등으로 떠나면 뒤에서 계속 듣지 않고 끝낸다 (화면이 꺼지는 것과는 다르다) */
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    finishNow(null)
+  }
+
   override fun onDestroy() {
+    if (!done && WakeWordService.testMode) { WakeWordService.testText = ""; WakeWordService.testAt = System.currentTimeMillis() }
     done = true
     try { sr?.destroy() } catch (_: Throwable) {}
     alive = false

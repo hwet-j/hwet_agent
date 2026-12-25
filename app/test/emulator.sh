@@ -27,5 +27,11 @@ fi
 grep -n "ReactNativeJS" "$OUT/logcat.txt" | grep -i "error\|exception" | head -20 || true
 adb shell dumpsys activity activities | grep -m3 "topResumedActivity\|mResumedActivity" || true
 adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null || true
+# "오늘" 홈 위젯이 시스템에 등록됐는지
+if adb shell dumpsys appwidget 2>/dev/null | grep -q "$PKG.*TodayWidget"; then ok "오늘 위젯 등록됨"; else bad "오늘 위젯이 등록되지 않음"; adb shell dumpsys appwidget | grep -i "$PKG" | head; fi
+# 외부 주소만으로 비서에게 말을 시킬 수 없어야 한다 (음성 화면이 열리거나 죽지 않음)
+adb shell am start -a android.intent.action.VIEW -d "hwetassistant:///?say=hello" "$PKG" >/dev/null 2>&1; sleep 5
+if [ -n "$(adb shell pidof "$PKG" | tr -d '\r')" ]; then ok "외부 say 주소를 열어도 앱이 살아 있음"; else bad "외부 say 주소에서 앱이 종료됨"; fi
+adb exec-out screencap -p > "$OUT/say.png" 2>/dev/null || true
 echo "RESULT fail=$fail"
 exit $fail

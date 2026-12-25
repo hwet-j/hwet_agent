@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { makeBackup, memoriesToAdd, missingRows, parseBackup } from '../src/core/backupPure.ts';
+import { makeBackup, memoriesToAdd, missingExpiries, missingRows, parseBackup } from '../src/core/backupPure.ts';
 
 const task = { title: '장보기', due: null, done: 0, created_at: '2026-12-01T00:00:00Z' };
 const note = { title: '메모', body: '내용', created_at: '2026-12-01T00:00:00Z' };
@@ -23,4 +23,15 @@ test('기억은 남는 자리만큼만: 기존 것을 밀어내지 않는다', (
   const inc = ['c0', 'n1', 'n2'].map((text) => ({ id: text, text, at: 'x' }));
   assert.deepEqual(memoriesToAdd(cur, inc).map((m) => m.text), ['n2']);
   assert.deepEqual(memoriesToAdd([...cur, { text: 'z' }], inc), []);
+});
+
+test('만료일도 담고, 만료일이 없던 예전 백업도 읽는다', () => {
+  const e = { title: '여권', due: '2030-01-01', repeat_months: 0 };
+  const b = parseBackup(JSON.stringify(makeBackup([], [], [], new Date(), [e])));
+  assert.deepEqual(b.expiries, [e]);
+  assert.deepEqual(missingExpiries(b.expiries, [e]), []);
+  assert.deepEqual(missingExpiries(b.expiries, []), [e]);
+  const { expiries: _drop, ...old } = makeBackup([task], [], []);
+  assert.deepEqual(parseBackup(JSON.stringify(old)).expiries, []);
+  assert.throws(() => parseBackup(JSON.stringify({ ...old, expiries: [{ title: 'x', due: '내일', repeat_months: 0 }] })), /올바르지/);
 });

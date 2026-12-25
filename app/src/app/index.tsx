@@ -33,6 +33,7 @@ import { ThemedView } from '@/components/themed-view';
 import { logActivity } from '@/core/activity';
 import { attachFromUri, pickPhoto, takePhoto, type Attachment } from '@/core/image';
 import { sharedDraft } from '@/core/sharePure';
+import { takeSaid } from '@/wakeword/control';
 import { getVoiceSettings, type VoiceSettings } from '@/voice/settings';
 import { BRIEFING_PROMPT } from '@/core/briefing';
 import { RELEASES_PAGE } from '@/automation/update';
@@ -95,6 +96,7 @@ export default function ChatScreen() {
   useFocusEffect(
     useCallback(() => {
       getConnection().then((c) => setHasKey(!!c));
+      getVoiceSettings().then(setVoiceSettings).catch(() => {}); // 설정 탭에서 바꾼 음성 설정을 바로 반영
       if (busyRef.current) return;
       loadHistory().then((h) => {
         historyRef.current = h;
@@ -119,10 +121,7 @@ export default function ChatScreen() {
     }
   }, [listen]);
   useEffect(() => {
-    getVoiceSettings().then((v) => {
-      setVoiceSettings(v);
-      if (v.openListen) setVoiceOpen(true);
-    });
+    getVoiceSettings().then((v) => { if (v.openListen) setVoiceOpen(true); }).catch(() => {});
   }, []);
 
   const attach = () =>
@@ -147,22 +146,23 @@ export default function ChatScreen() {
     let answer: string | null = null;
     const imgs = attachRef.current;
     const userText = text.trim() || (imgs.length ? '이 영수증 읽어서 기록해줘' : '');
-    if (!userText || busy) return null;
+    if (!userText || busyRef.current) return null;
+    busyRef.current = true; // 연결 확인을 기다리는 사이 두 번 눌러도 한 번만 보낸다
     setError(null);
-    const conn = await getConnection();
+    const conn = await getConnection().catch(() => null);
     if (!conn) {
+      busyRef.current = false;
       setError('설정 탭에서 연결(Claude API 키 또는 Databricks)을 먼저 입력해 주세요.');
       return null;
     }
     // 날짜가 바뀌었거나 오래 지난 대화는 이어 가지 않는다 (이전 요청과 상관없는 새 요청)
-    if ((await loadHistory()).length === 0 && historyRef.current.length > 0) {
+    if ((await loadHistory().catch(() => historyRef.current)).length === 0 && historyRef.current.length > 0) {
       historyRef.current = [];
       setHistory([]);
     }
     setLastText(userText);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    busyRef.current = true;
     setBusy(true);
     setInput('');
     attachRef.current = [];
@@ -225,7 +225,7 @@ export default function ChatScreen() {
       setBusy(false);
     }
     return answer;
-  }, [busy]);
+  }, []);
 
   // 아침 브리핑 알림을 눌러 앱을 연 경우 브리핑을 생성한다.
   useEffect(() => {
@@ -243,17 +243,26 @@ export default function ChatScreen() {
     }
   }, [lastResponse, send]);
 
+  // 음성으로 말한 것: 앞 요청이 아직 처리 중이면 끝날 때까지 기다렸다가 보낸다 (중간에 끊으면 저장이 반만 될 수 있다)
+  const sendRef = useRef(send);
+  useEffect(() => { sendRef.current = send; });
+  const submitVoice = useCallback(async (t: string, onText?: (delta: string) => void) => {
+    for (let i = 0; i < 300 && busyRef.current; i++) await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 0)); // 끝난 상태가 화면에 반영된 뒤의 send 를 쓴다
+    return sendRef.current(t, onText);
+  }, []);
+
   // 호출어("Hey Puppet")로 듣고 온 말: 채팅이 아니라 음성 화면을 열어 바로 답하고 목소리로 읽어 준다
-  const saidRef = useRef('');
   const [wakeSay, setWakeSay] = useState('');
+  const [wakeSeq, setWakeSeq] = useState(0);
   useEffect(() => {
-    if (typeof say !== 'string' || !say.trim()) return;
-    const text = say.trim();
+    if (typeof say !== 'string' || !say) return;
     router.setParams({ say: '' });
-    if (saidRef.current === text) return;
-    saidRef.current = text;
+    const text = takeSaid(); // 말은 앱 안에서만 꺼낸다. 이미 꺼냈거나 외부 링크로 열렸으면 빈 글자
+    if (!text) return;
     queueMicrotask(() => {
       setWakeSay(text);
+      setWakeSeq((n) => n + 1);
       setFollowUp(true);
       setVoiceOpen(true);
     });
@@ -451,7 +460,7 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <VoiceOverlay visible={voiceOpen} closeOnSilence={followUp} autoText={wakeSay} onClose={() => { setVoiceOpen(false); setFollowUp(false); setWakeSay(''); saidRef.current = ''; }} onSubmit={(t, onText) => send(t, onText)} settings={wakeSay ? { ...voiceSettings, tts: true } : voiceSettings} />
+      <VoiceOverlay visible={voiceOpen} closeOnSilence={followUp} autoText={wakeSay} autoSeq={wakeSeq} onClose={() => { setVoiceOpen(false); setFollowUp(false); setWakeSay(''); }} onSubmit={submitVoice} settings={wakeSay ? { ...voiceSettings, tts: true } : voiceSettings} />
     </ThemedView>
   );
 }

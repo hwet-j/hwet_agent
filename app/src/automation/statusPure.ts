@@ -1,5 +1,5 @@
 /** 자동화 "마지막 실행" 표기 */
-export type RunKey = 'task' | 'digest' | 'missed' | 'leaseCal' | 'update';
+export type RunKey = 'task' | 'digest' | 'missed' | 'leaseCal' | 'update' | 'expiry';
 export type Runs = Partial<Record<RunKey, number>>;
 
 export function formatAgo(ts: number | undefined, now: number): string {
@@ -17,7 +17,7 @@ export function parseRuns(raw: string | null | undefined): Runs {
   try {
     const v = JSON.parse(raw ?? '{}');
     const out: Runs = {};
-    for (const k of ['task', 'digest', 'missed', 'leaseCal', 'update'] as const) if (typeof v?.[k] === 'number') out[k] = v[k];
+    for (const k of ['task', 'digest', 'missed', 'leaseCal', 'update', 'expiry'] as const) if (typeof v?.[k] === 'number') out[k] = v[k];
     return out;
   } catch { return {}; }
 }

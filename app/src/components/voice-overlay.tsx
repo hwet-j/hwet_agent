@@ -16,7 +16,7 @@ type Phase = 'listening' | 'thinking' | 'answer' | 'error';
  * 음성 모드: 듣기 → (자동 전송) → 생각 중 → 답변 표시 + 음성으로 읽기 → (설정에 따라) 다시 듣기.
  * onSubmit 은 말한 내용을 비서에게 보내고 최종 답변 텍스트를 돌려준다.
  */
-export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSilence = false, autoText = '' }: {
+export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSilence = false, autoText = '', autoSeq = 0 }: {
   visible: boolean;
   onClose: () => void;
   /** onText: 답변 글자가 도착하는 대로 받는 콜백 (첫 문장부터 읽기 위함) */
@@ -26,13 +26,16 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
   closeOnSilence?: boolean;
   /** 호출어로 이미 인식한 말: 있으면 듣지 않고 바로 비서에게 보내 답한다 */
   autoText?: string;
+  /** 새 호출이 올 때마다 커지는 번호: 화면이 이미 떠 있어도 새 말로 다시 시작한다 */
+  autoSeq?: number;
 }) {
   const theme = useTheme();
   const [phase, setPhase] = useState<Phase>('listening');
   const [heard, setHeard] = useState('');
   const [answer, setAnswer] = useState('');
   const [pulse] = useState(() => new Animated.Value(1));
-  const liveRef = useRef(true);
+  /** 지금 진행 중인 말의 번호. 닫거나 다시 말하면 커져서, 늦게 도착한 앞 답변을 읽거나 다시 듣지 않는다 */
+  const turnRef = useRef(0);
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
@@ -40,30 +43,21 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
 
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
 
-  const speakThenMaybeListen = useCallback((text: string) => {
-    const again = () => {
-      if (liveRef.current && settingsRef.current.relisten) {
-        setPhase('listening');
-        voiceRef.current?.start();
-      }
-    };
-    if (!settingsRef.current.tts) return again();
-    Speech.speak(toSpeech(text), { language: 'ko-KR', onDone: again, onStopped: () => {}, onError: again });
-  }, []);
-
   const handleFinal = useCallback(async (text: string) => {
+    const turn = ++turnRef.current;
+    const live = () => turnRef.current === turn;
     setHeard(text);
     setPhase('thinking');
     // 답이 도착하는 대로 첫 문장부터 읽는다. 다 읽으면 (설정에 따라) 다시 듣는다.
     const st = { buf: '', pending: 0, spoke: false, finished: false };
     const again = () => {
-      if (liveRef.current && settingsRef.current.relisten) {
+      if (live() && settingsRef.current.relisten) {
         setPhase('listening');
         voiceRef.current?.start();
       }
     };
     const speak = (sentence: string) => {
-      if (!settingsRef.current.tts || !liveRef.current) return;
+      if (!settingsRef.current.tts || !live()) return;
       st.spoke = true;
       st.pending++;
       const done = () => {
@@ -79,7 +73,7 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
       sentences.forEach(speak);
     };
     const a = await onSubmit(text, onText);
-    if (!liveRef.current) return;
+    if (!live()) return;
     if (a == null) {
       setAnswer('');
       setPhase('error');
@@ -90,9 +84,9 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
     st.finished = true;
     takeSentences(st.buf, true).sentences.forEach(speak);
     st.buf = '';
-    if (!st.spoke) speakThenMaybeListen(a); // 스트리밍이 안 됐거나 음성 읽기가 꺼진 경우
-    else if (st.pending <= 0) again();
-  }, [onSubmit, speakThenMaybeListen]);
+    if (!st.spoke) speak(a); // 스트리밍이 안 된 경우
+    if (st.pending <= 0) again(); // 음성 읽기가 꺼졌거나 이미 다 읽었다
+  }, [onSubmit]);
 
   const voice = useVoice(handleFinal);
   useEffect(() => {
@@ -100,9 +94,13 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
   });
 
   useEffect(() => {
-    liveRef.current = visible;
+    turnRef.current++;
+    Speech.stop();
+    voice.cancel();
     if (visible) {
+      const turn = turnRef.current;
       queueMicrotask(() => {
+        if (turnRef.current !== turn) return;
         setHeard('');
         setAnswer('');
         if (autoText) {
@@ -112,12 +110,9 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
           voiceRef.current?.start();
         }
       });
-    } else {
-      Speech.stop();
-      voice.cancel();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }, [visible, autoSeq]);
 
   // 이어 말하기: 아무도 말하지 않으면 잠깐 뒤에 닫는다
   useEffect(() => {
@@ -131,6 +126,7 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
   }, [voice.level, pulse]);
 
   const retry = () => {
+    turnRef.current++;
     Speech.stop();
     setPhase('listening');
     voice.start();
@@ -139,7 +135,7 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
   const status =
     phase === 'listening' ? (voice.phase === 'error' ? (voice.error ?? '잘 못 들었어요') : '듣고 있어요…')
     : phase === 'thinking' ? '생각 중…'
-    : phase === 'error' ? '답변을 받지 못했어요'
+    : phase === 'error' ? '답변을 받지 못했어요. 닫으면 채팅 화면에서 이유를 볼 수 있어요'
     : '탭하면 읽기를 멈추고 바로 이어서 말할 수 있어요';
 
   return (
@@ -150,7 +146,7 @@ export function VoiceOverlay({ visible, onClose, onSubmit, settings, closeOnSile
         </Pressable>
 
         <View style={styles.center}>
-          <Pressable onPress={() => (phase === 'listening' && voice.phase === 'listening' ? voice.stop() : retry())} accessibilityRole="button" accessibilityLabel="마이크">
+          <Pressable disabled={phase === 'thinking'} onPress={() => (phase === 'listening' && voice.phase === 'listening' ? voice.stop() : retry())} accessibilityRole="button" accessibilityLabel="마이크">
             <Animated.View style={[styles.orb, { backgroundColor: voice.phase === 'error' || phase === 'error' ? theme.danger : theme.accent, transform: [{ scale: pulse }] }]}>
               <ThemedText style={styles.orbIcon}>{phase === 'thinking' ? '…' : '🎙'}</ThemedText>
             </Animated.View>

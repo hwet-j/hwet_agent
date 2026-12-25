@@ -9,7 +9,9 @@ import { readSnapshot } from '@/integrations/snapshot';
 import { pickCalendar, pickLeaselog } from '@/integrations/snapshotPure';
 import { AUTHORITY as ROUTINE_AUTHORITY, dayItems, type RoutineQuery } from '@/integrations/routinelog/pure';
 import { markRun } from './status';
-import { budgetAlerts, buildDigest, isDue, type DigestInput } from './digestPure';
+import { expiryItems } from './expiry';
+import { within } from './expiryPure';
+import { budgetAlerts, buildDigest, isDue, monthSpent, type DigestInput } from './digestPure';
 import { expiryDue, occupiedRooms, payDayToday, type Stages } from './leasePure';
 
 export type DigestSettings = { enabled: boolean; hour: number; minute: number; lastSent?: string; brief?: boolean };
@@ -100,9 +102,14 @@ export async function gatherDigestInput(now = new Date()): Promise<DigestInput> 
     const r = await callProvider(LEDGER_AUTHORITY, 'query', { from: `${today.slice(0, 7)}-01`, to: today });
     if (!r.error && r.json) {
       const q = JSON.parse(r.json) as LedgerQuery;
+      out.spent = monthSpent(q.transactions ?? [], today);
       out.budgets = budgetAlerts(q.budgets ?? [], q.transactions ?? [], today);
     }
   } catch { /* FlowLedger 없음 */ }
+
+  try {
+    out.expiries = within(await expiryItems(now, false), 7).map((e) => ({ title: e.title, left: e.left }));
+  } catch { /* 만료일 없음 */ }
 
   return out;
 }

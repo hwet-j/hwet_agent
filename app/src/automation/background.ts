@@ -1,7 +1,10 @@
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
+import { autoBackup } from '@/core/autoBackupRun';
+import { refreshTodayWidget } from '@/widget/today';
 import { sendDigestIfDue } from './digest';
+import { sendExpiryIfDue } from './expiry';
 import { syncLeaseCalendar } from './leaseCalendar';
 import { sendMissedIfAny } from './missed';
 import { markRun } from './status';
@@ -16,7 +19,10 @@ TaskManager.defineTask(AUTO_TASK, async () => {
     await sendDigestIfDue();
     await syncLeaseCalendar().catch(() => {});
     await sendMissedIfAny().catch(() => {});
+    await sendExpiryIfDue().catch(() => {});
     await notifyIfNewVersion().catch(() => {});
+    await autoBackup().catch(() => {});
+    await refreshTodayWidget();
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;

@@ -227,7 +227,7 @@ function HttpConnectors({ items, onChange }: { items: StoredConnector[]; onChang
   return (
     <View style={styles.http}>
       <ThemedText themeColor="textSecondary" type="small">
-        앱이 공개한 매니페스트(https)를 등록하면 비서가 그 앱의 기능을 도구로 씁니다. 데이터를 바꾸는 기능은 실행 전에 항상 확인을 받아요. 위의 내 앱 4개는 따로 등록하지 않아도 돼요.
+        앱이 공개한 매니페스트(https)를 등록하면 비서가 그 앱의 기능을 도구로 씁니다. 데이터를 바꾸는 기능은 실행 전에 항상 확인을 받아요. 위에 있는 앱들은 따로 등록하지 않아도 돼요.
       </ThemedText>
       {items.map(({ manifest, enabled }) => (
         <ThemedView key={manifest.id} type="backgroundElement" style={styles.card}>

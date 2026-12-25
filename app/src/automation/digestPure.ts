@@ -15,6 +15,10 @@ export interface DigestInput {
   tasks?: { title: string; due: string }[] | null;
   /** 이번 달 예산의 80% 이상 쓴 항목 */
   budgets?: BudgetAlert[] | null;
+  /** 이번 달 지출 합계 (FlowLedger 를 못 읽으면 없음) */
+  spent?: number;
+  /** 비서에 등록한 만료일 중 7일 안이거나 지난 것 */
+  expiries?: { title: string; left: number }[] | null;
 }
 
 export type BudgetAlert = { category: string; pct: number; over: number };
@@ -39,6 +43,10 @@ export function budgetAlerts(
 
 const won = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 const hm = (iso: string) => (iso.length > 10 ? iso.slice(11, 16) : '');
+
+/** 이번 달 지출 합계 */
+export const monthSpent = (tx: { type: string; amount: number; date: string }[], today: string) =>
+  tx.filter((t) => t.type === 'expense' && t.date.startsWith(today.slice(0, 7)) && t.date <= today).reduce((s, t) => s + t.amount, 0);
 
 export function buildDigest(i: DigestInput): { title: string; body: string; empty: boolean } {
   const lines: string[] = [];
@@ -78,6 +86,11 @@ export function buildDigest(i: DigestInput): { title: string; body: string; empt
   if (i.expiring?.length) {
     const shown = i.expiring.slice(0, 3).map((e) => `${e.where} ${e.daysLeft === 0 ? '오늘 만기' : `D-${e.daysLeft}`}`);
     lines.push(`계약 만기 임박: ${shown.join(' · ')}${i.expiring.length > 3 ? ` 외 ${i.expiring.length - 3}건` : ''}`);
+  }
+
+  if (i.expiries?.length) {
+    const label = (n: number) => (n === 0 ? '오늘' : n > 0 ? `D-${n}` : `${-n}일 지남`);
+    lines.push(`만료일: ${i.expiries.slice(0, 3).map((e) => `${e.title} ${label(e.left)}`).join(' · ')}${i.expiries.length > 3 ? ` 외 ${i.expiries.length - 3}건` : ''}`);
   }
 
   if (!lines.length) return { title: '오늘의 요약', body: '오늘은 챙길 일정·복약·할 일·미납이 없어요.', empty: true };

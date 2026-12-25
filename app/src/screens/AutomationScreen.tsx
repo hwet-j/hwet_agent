@@ -8,14 +8,15 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { AUTO_TASK } from '@/automation/background';
-import { loadAutomationState, setDigest, setDigestBrief, setLeaseCal, setMissed, setUpdate, type AutomationState, type Result } from '@/automation/controls';
+import { loadAutomationState, setDigest, setDigestBrief, setExpiry, setLeaseCal, setMissed, setUpdate, type AutomationState, type Result } from '@/automation/controls';
+import { ExpiryBox } from '@/components/expiry-box';
 import { getRuns } from '@/automation/status';
 import { RELEASES_PAGE, fetchLatestRelease, ownBuildNumber } from '@/automation/update';
 import { shouldNotify, type LatestRelease } from '@/automation/updatePure';
 import { formatAgo, type Runs } from '@/automation/statusPure';
 import * as TaskManager from 'expo-task-manager';
 
-const EMPTY: AutomationState = { digest: { enabled: false, hour: 8, minute: 0 }, missed: false, leaseCal: false, update: false };
+const EMPTY: AutomationState = { digest: { enabled: false, hour: 8, minute: 0 }, missed: false, leaseCal: false, update: false, expiry: false, backup: false };
 
 /** 켜 둔 자동화와 마지막 실행 시각을 한곳에서 보고 켜고 끄는 화면 */
 export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
@@ -45,7 +46,7 @@ export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
     await load();
   };
 
-  const onCount = [s.digest.enabled, s.missed, s.leaseCal, s.update].filter(Boolean).length;
+  const onCount = [s.digest.enabled, s.missed, s.leaseCal, s.update, s.expiry, s.backup].filter(Boolean).length;
 
   return (
     <ThemedView style={styles.flex}>
@@ -92,6 +93,14 @@ export function AutomationScreen({ embedded = false }: { embedded?: boolean }) {
               <ThemedText style={styles.flex}>만기 일정 자동 등록</ThemedText>
               <Switch value={s.leaseCal} onValueChange={(on) => setLeaseCal(on).then(apply)} />
             </View>
+          </Section>
+
+          <Section title="만료일 관리" hint={`보험·자동차 검사·여권처럼 기한이 있는 것을 적어 두면 60·30·14·7·1일 전과 당일에 알려요. "자동차 보험 3월 15일 만료야"라고 말해도 저장돼요. 월세 계약 만기는 자동으로 포함돼요(요약 알림을 켰으면 거기서 알려요). 마지막 알림: ${formatAgo(runs.expiry, now)}`}>
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>만료일 알림 받기</ThemedText>
+              <Switch value={s.expiry} onValueChange={(on) => { void setExpiry(on).then(apply); }} />
+            </View>
+            <ExpiryBox onAdded={() => { if (!s.expiry) void setExpiry(true).then(apply); }} />
           </Section>
 
           <Section title="새 버전 알림" hint={`새 비서 APK 가 올라오면 한 번 알려요. 알림을 누르면 받는 곳이 열리고, 설치하면 데이터는 그대로예요. 마지막 알림: ${formatAgo(runs.update, now)}`}>

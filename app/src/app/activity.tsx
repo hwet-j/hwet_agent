@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,6 +19,12 @@ const VIEWS = [
 export default function ActivityScreen() {
   const theme = useTheme();
   const [view, setView] = useState<(typeof VIEWS)[number]['key']>('history');
+  const { view: want } = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (want !== 'automation') return;
+    queueMicrotask(() => setView('automation'));
+    router.setParams({ view: '' });
+  }, [want]);
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex} edges={['top']}>
