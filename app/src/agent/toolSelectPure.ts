@@ -14,12 +14,18 @@ export const ALL_GROUPS: readonly ToolGroup[] = ['calendar', 'flowledger', 'leas
 
 const KEYWORDS: Record<ToolGroup, RegExp> = {
   calendar: /일정|약속|캘린더|달력|모임|회의|미팅|스케줄|예약|생일|기념일|음력|구글|매월|매주|매년|옮겨|미뤄|당겨|calendar/i,
-  flowledger: /가계부|지출|수입|소비|결제|영수증|식비|카테고리|예산|월급|급여|이체|통장|\d\s*(?:원|만\s*원|천\s*원|만)|썼|샀|구독|flowledger/i,
+  flowledger: /가계부|지출|수입|소비|결제|영수증|식비|카테고리|예산|월급|급여|이체|통장|\d\s*(?:원|만\s*원|천\s*원|만)|썼|샀|구독|쓴\s*(?:돈|금액|거|것|내역)|돈|카드|거래|내역|자산|플로우\s*레[저져]|flow\s*led?ger/i,
   leaselog: /월세|세입자|호실|\d+\s*호|미납|공실|수리|하자(?:가|를|도|\s*(?:등록|접수|처리|보수))|보증금|만기|임대|임차|입주|퇴실|관리비|납부|계약|건물|leaselog/i,
   routinelog: /약\s*(?:먹|복용|시간|챙|알림)|먹었|복용|복약|영양제|비타민|루틴|습관|운동|러닝|헬스|스트레칭|연속|routinelog/i,
   launcher: /열어|틀어|켜|음악|노래|재생|볼륨|소리|길\s*안내|가는\s*길|내비|타이머|알람|전화|문자|유튜브|다음\s*곡|멈춰|일시정지|앱/i,
   worldbrief: /뉴스|세계|세상|이슈|브리프|브리핑|국제/i,
 };
+
+/**
+ * 어느 앱인지 말하지 않고 연동·읽기 자체를 묻는 말. 일부 도구만 보내면 비서가 나머지 앱은 읽을 수 없다고 잘못 답한다.
+ * (launcher 의 '앱' 에만 걸리는 경우가 대표적)
+ */
+const ABOUT_APPS = /연동|권한|(?:다른|내|모든|전체|어떤|무슨)\s*앱|앱(?:들)?\s*(?:을|를|은|에서|의)?\s*(?:다\s*)?(?:읽|조회|정보|데이터|내용)/;
 
 /** 도구 이름 → 그룹(들). 그룹이 없으면 항상 보내는 도구. rent_sync 는 월세·가계부 둘 중 하나라도 있으면 보낸다. */
 export function groupsOfTool(name: string): ToolGroup[] {
@@ -43,6 +49,7 @@ function textsOf(m: Msg): string[] {
 
 /** 이번 요청에 필요한 그룹. null 이면 전부(고르지 못했거나 대화에 단서가 없음). */
 export function selectGroups(input: { userText: string; history: readonly Msg[]; hasImages?: boolean }): Set<ToolGroup> | null {
+  if (ABOUT_APPS.test(input.userText)) return null;
   const picked = new Set<ToolGroup>();
   const scan = (text: string) => {
     for (const g of ALL_GROUPS) if (KEYWORDS[g].test(text)) picked.add(g);

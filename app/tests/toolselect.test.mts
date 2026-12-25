@@ -61,3 +61,17 @@ test('"하자고" 같은 말투는 월세 하자로 보지 않지만 하자 등�
   assert.ok(pick('101호 누수 하자 등록해줘')!.has('leaselog'));
   assert.ok(pick('현관 하자가 생겼어')!.has('leaselog'));
 });
+
+test('일정 대화 중에 돈 얘기를 해도 가계부 도구를 보낸다', () => {
+  const history = [{ role: 'user', content: '내일 3시 회의 일정 등록해줘' }];
+  for (const userText of ['이번 달 돈 얼마나 나갔어?', '카드 내역 보여줘', '최근 거래 알려줘', '이번 달 쓴 돈', '플로우레저 열람해줘', 'flowleger 보여줘']) {
+    assert.ok(selectGroups({ userText, history })?.has('flowledger'), userText);
+  }
+});
+
+test('연동·읽기 자체를 물으면 모든 앱 도구를 보낸다', () => {
+  for (const userText of ['다른 앱 읽을 수 있어?', '가계부 읽기 권한 있어?', '연동된 앱 뭐 있어?', '앱 데이터 읽어줘']) {
+    assert.equal(selectGroups({ userText, history: [] }), null, userText);
+  }
+  assert.deepEqual([...selectGroups({ userText: '유튜브 앱 열어줘', history: [] })!], ['launcher']);
+});
