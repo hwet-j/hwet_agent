@@ -75,3 +75,24 @@ test('연동·읽기 자체를 물으면 모든 앱 도구를 보낸다', () => 
   }
   assert.deepEqual([...selectGroups({ userText: '유튜브 앱 열어줘', history: [] })!], ['launcher']);
 });
+
+test('대화 주제가 바뀌었는데 무슨 앱인지 모르겠으면 전부 보낸다', () => {
+  const calendar = [{ role: 'user', content: '내일 3시 회의 일정 등록해줘' }];
+  const ledger = [{ role: 'user', content: '점심 9000원 지출' }];
+  for (const t of ['지난달보다 늘었어?', '제일 비싼 거 뭐였어', '누가 안 냈어?', '빈방 있어?', '스쿼트 몇 세트 했지', '물 마셨어']) assert.equal(pick(t, calendar), null, t);
+  for (const t of ['내일 뭐 있어?', '토요일에 시간 돼?', '치과 몇 시야?', '집세 언제 들어와']) assert.equal(pick(t, ledger), null, t);
+});
+
+test('짧은 맞장구는 앞 대화의 앱만 이어 간다', () => {
+  const history = [{ role: 'user', content: '점심 9000원 지출' }];
+  for (const t of ['응', '네.', '맞아요', '그걸로 해줘', 'ㅇㅋ', '고마워!']) assert.deepEqual([...pick(t, history)!], ['flowledger'], t);
+});
+
+test('두 앱에 걸칠 수 있는 말은 둘 다 보낸다', () => {
+  assert.deepEqual([...pick('내일 운동 있어?')!].sort(), ['calendar', 'routinelog']);
+  assert.deepEqual([...pick('어제 뭐 먹었지')!].sort(), ['flowledger', 'routinelog']);
+});
+
+test('사진에 붙인 말의 주제를 모르면 전부 보낸다 (청첩장 → 일정)', () => {
+  assert.equal(pick('이 청첩장 등록해줘', [], true), null);
+});
