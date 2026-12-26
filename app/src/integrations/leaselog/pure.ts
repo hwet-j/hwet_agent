@@ -3,11 +3,14 @@
  *
  * 프로토콜(상세는 LeaseLog 의 CLAUDE.md "AI 비서 연동"):
  *   rentmanager://assistant?cmd=<URL인코딩된 JSON {v:1,id,ts,op,...}>
- * LeaseLog 가 값이 채워진 폼을 열고, 사용자가 저장을 눌러야 반영된다. 데이터는 돌려받지 않는다.
- * 보증금 반환 계좌·차량번호·보호자 상세 같은 민감 정보는 이 경로로 보내지 않는다 (필드 허용 목록에 없음).
+ * 쓰기는 auto:true 로 보내 LeaseLog 가 바로 저장하고 결과(이름·호실·날짜·금액만)를 돌려준다. LEASE_OPS 는 LeaseLog 1.18.0 이상.
+ * 주민등록번호·계좌·차량번호는 이 경로로 보내지 않는다 (필드 허용 목록에 없음).
  */
 
-export type LeaselogOp = 'record_payment' | 'register_tenant' | 'register_repair' | 'show';
+/** 입주·퇴실·계약 등 LeaseLog 1.18.0 부터 바로 저장할 수 있는 작업 */
+export const LEASE_OPS = ['move_in', 'move_out', 'reopen', 'edit_contract', 'change_terms', 'renew', 'tenant_info', 'add_room', 'repair_status', 'delete_payment', 'contract_doc'] as const;
+export type LeaseOp = (typeof LEASE_OPS)[number];
+export type LeaselogAutoOp = 'record_payment' | 'register_repair' | LeaseOp;
 
 export const SHOW_SCREENS = ['income', 'payments', 'home', 'rooms', 'tenants', 'utilities', 'repairs'] as const;
 export const REPAIR_KINDS = ['누수', '전기', '보일러·난방', '수도·배관', '도배·장판', '창호·문', '가전·시설', '기타'] as const;
@@ -64,31 +67,94 @@ export function buildPaymentRequest(i: Record<string, unknown>) {
   });
 }
 
-export function buildTenantRequest(i: Record<string, unknown>) {
-  const out = compact({
-    name: str(i.name, 'name', 40, true),
-    phone: str(i.phone, 'phone', 20),
-    guardian: str(i.guardian, 'guardian', 40),
-    guardianPhone: str(i.guardian_phone, 'guardian_phone', 20),
-    room: str(i.room, 'room', 30),
-    building: str(i.building, 'building', 40),
-    deposit: money(i.deposit, 'deposit'),
-    rent: money(i.rent, 'rent'),
-    fee: money(i.fee, 'fee'),
-    start: date(i.start, 'start'),
-    end: date(i.end, 'end'),
-  });
-  if (i.pay_day != null) {
-    if (typeof i.pay_day !== 'number' || !Number.isInteger(i.pay_day) || i.pay_day < 1 || i.pay_day > 31) {
-      throw new Error('pay_day 는 1~31 사이 정수여야 해요');
-    }
-    out.payDay = i.pay_day;
+const bool = (v: unknown, field: string): boolean | undefined => {
+  if (v == null) return undefined;
+  if (typeof v !== 'boolean') throw new Error(`${field} 는 true/false 여야 해요`);
+  return v;
+};
+const day = (v: unknown): number | undefined => {
+  if (v == null) return undefined;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 31) throw new Error('pay_day 는 1~31 사이 정수여야 해요');
+  return v;
+};
+const month = (v: unknown, field: string): string | undefined => {
+  if (v == null || v === '') return undefined;
+  if (typeof v !== 'string' || !YM.test(v)) throw new Error(`${field} 는 YYYY-MM 형식이어야 해요`);
+  return v;
+};
+
+/** 도구 입력 이름 → [LeaseLog 요청 이름, 검증]. 작업마다 LEASE_FIELDS 에 적힌 항목만 보낸다 */
+const FIELD: Record<string, [string, (v: unknown, k: string) => unknown]> = {
+  room: ['room', (v, k) => str(v, k, 30)],
+  building: ['building', (v, k) => str(v, k, 40)],
+  tenant: ['tenant', (v, k) => str(v, k, 40)],
+  name: ['name', (v, k) => str(v, k, 40)],
+  new_name: ['newName', (v, k) => str(v, k, 40)],
+  phone: ['phone', (v, k) => str(v, k, 20)],
+  guardian: ['guardian', (v, k) => str(v, k, 40)],
+  guardian_phone: ['guardianPhone', (v, k) => str(v, k, 20)],
+  deposit: ['deposit', money],
+  down_pay: ['downPay', money],
+  rent: ['rent', money],
+  fee: ['fee', money],
+  cost: ['cost', money],
+  amount: ['amount', money],
+  start: ['start', date],
+  end: ['end', date],
+  ended_on: ['endedOn', date],
+  down_paid_on: ['downPaidOn', date],
+  balance_paid_on: ['balPaidOn', date],
+  paid_on: ['paidOn', date],
+  date: ['date', date],
+  pay_day: ['payDay', day],
+  from_month: ['from', month],
+  period: ['period', month],
+  deposit_returned: ['depositReturned', bool],
+  new_building: ['newBuilding', bool],
+  memo: ['memo', (v, k) => str(v, k, 500)],
+  note: ['note', (v, k) => str(v, k, 500)],
+  terms: ['terms', (v, k) => str(v, k, 1500)],
+  landlord: ['landlord', (v, k) => str(v, k, 40)],
+  kind: ['kind', (v, k) => str(v, k, 40)],
+  title: ['title', (v, k) => str(v, k, 60)],
+  status: ['status', (v) => { if (v != null && !['req', 'sched', 'done', 'cancel'].includes(v as string)) throw new Error('status 는 req, sched, done, cancel 중 하나여야 해요'); return v ?? undefined; }],
+  payer: ['payer', (v) => { if (v != null && !['none', 'owner', 'tenant'].includes(v as string)) throw new Error('payer 는 none, owner, tenant 중 하나여야 해요'); return v ?? undefined; }],
+};
+const LEASE = ['room', 'building', 'tenant'];
+export const LEASE_FIELDS: Record<LeaseOp, { fields: string[]; required?: string[] }> = {
+  move_in: { fields: ['name', 'phone', 'guardian', 'guardian_phone', 'room', 'building', 'deposit', 'down_pay', 'down_paid_on', 'balance_paid_on', 'rent', 'fee', 'start', 'end', 'pay_day', 'memo'], required: ['name'] },
+  move_out: { fields: [...LEASE, 'ended_on', 'deposit_returned'] },
+  reopen: { fields: LEASE },
+  edit_contract: { fields: [...LEASE, 'start', 'end', 'ended_on', 'pay_day', 'deposit', 'down_pay', 'down_paid_on', 'balance_paid_on', 'deposit_returned'] },
+  change_terms: { fields: [...LEASE, 'rent', 'fee', 'from_month'] },
+  renew: { fields: [...LEASE, 'start', 'end', 'deposit', 'rent', 'fee'] },
+  tenant_info: { fields: [...LEASE, 'new_name', 'phone', 'guardian', 'guardian_phone', 'note'] },
+  add_room: { fields: ['room', 'building', 'kind', 'new_building'], required: ['room'] },
+  repair_status: { fields: ['room', 'building', 'title', 'status', 'date', 'cost', 'payer'], required: ['status'] },
+  delete_payment: { fields: ['room', 'building', 'paid_on', 'amount', 'period'], required: ['room'] },
+  contract_doc: { fields: [...LEASE, 'date', 'landlord', 'terms'] },
+};
+
+export function buildLeaseRequest(op: LeaseOp, i: Record<string, unknown>) {
+  const { fields, required = [] } = LEASE_FIELDS[op];
+  const out: Record<string, unknown> = {};
+  for (const k of fields) {
+    const [to, check] = FIELD[k];
+    const v = check(i[k], k);
+    if (v !== undefined) out[to] = v;
+    else if (required.includes(k)) throw new Error(`${k} 가 필요해요`);
   }
+  if (fields.includes('tenant') && !out.room && !out.tenant) throw new Error('room(호실)이나 tenant(세입자 이름)가 필요해요');
   if (out.start && out.end && String(out.end) < String(out.start)) throw new Error('end 는 start 보다 앞설 수 없어요');
-  // 호실 없이 계약 정보만 주면 어느 호실인지 알 수 없다
-  if (!out.room && ['deposit', 'rent', 'fee', 'start', 'end', 'payDay'].some((k) => k in out)) {
-    throw new Error('보증금·월세·계약일 등을 등록하려면 room(호실)이 필요해요');
+  if (op === 'move_in') {
+    if (out.room && out.rent === undefined) throw new Error('입주 계약에는 rent(월세)가 필요해요');
+    // 호실 없이 계약 정보만 주면 어느 호실인지 알 수 없다
+    if (!out.room && ['deposit', 'downPay', 'rent', 'fee', 'start', 'end', 'payDay'].some((k) => k in out)) throw new Error('보증금·월세·계약일 등을 등록하려면 room(호실)이 필요해요');
   }
+  if (op === 'change_terms' && out.rent === undefined && out.fee === undefined) throw new Error('새 rent(월세)나 fee(관리비)가 필요해요');
+  if (op === 'delete_payment' && !out.paidOn && out.amount === undefined && !out.period) throw new Error('지울 입금의 paid_on, amount, period 중 하나는 필요해요');
+  if (op === 'repair_status' && out.status === 'sched' && !out.date) throw new Error('수리 예정일(date)이 필요해요');
+  if ((op === 'edit_contract' || op === 'tenant_info') && !Object.keys(out).some((k) => !LEASE.includes(k))) throw new Error('바꿀 항목이 없어요');
   return out;
 }
 
@@ -138,27 +204,20 @@ export function buildShowRequest(i: Record<string, unknown>) {
 
 const newId = (now: number, rnd: () => number) => `${now.toString(36)}${rnd().toString(36).slice(2, 8)}`;
 
-/** 요청 JSON 을 인텐트용 딥링크로 만든다. now/rnd 는 테스트에서 주입. */
-export function buildLeaselogLink(
-  op: LeaselogOp,
-  input: Record<string, unknown>,
-  now: number = Date.now(),
-  rnd: () => number = Math.random,
-): string {
-  const body =
-    op === 'record_payment' ? buildPaymentRequest(input) : op === 'show' ? buildShowRequest(input) : op === 'register_repair' ? buildRepairRequest(input) : buildTenantRequest(input);
-  const cmd = { v: 1, id: newId(now, rnd), ts: now, op, ...body };
+/** 화면 열기 링크. now/rnd 는 테스트에서 주입. */
+export function buildLeaselogLink(op: 'show', input: Record<string, unknown>, now: number = Date.now(), rnd: () => number = Math.random): string {
+  const cmd = { v: 1, id: newId(now, rnd), ts: now, op, ...buildShowRequest(input) };
   return `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`;
 }
 
-/** 납부·수리 등록을 폼 없이 바로 저장하라는 요청(auto). LeaseLog 가 저장한 뒤 결과를 비서로 돌려보낸다 */
+/** 폼 없이 바로 저장하라는 요청(auto). LeaseLog 가 저장한 뒤 결과를 비서로 돌려보낸다 */
 export function buildLeaselogAutoLink(
-  op: 'record_payment' | 'register_repair',
+  op: LeaselogAutoOp,
   input: Record<string, unknown>,
   now: number = Date.now(),
   rnd: () => number = Math.random,
 ): { id: string; url: string; bgUrl: string } {
-  const body = op === 'record_payment' ? buildPaymentRequest(input) : buildRepairRequest(input);
+  const body = op === 'record_payment' ? buildPaymentRequest(input) : op === 'register_repair' ? buildRepairRequest(input) : buildLeaseRequest(op, input);
   const id = newId(now, rnd);
   const cmd = { v: 1, id, ts: now, op, auto: true, ...body };
   const bgCmd = { ...cmd, bg: true };
