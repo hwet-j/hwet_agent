@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildLeaselogAutoLink, buildLeaselogLink, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, buildTenantRequest, screenForQuery } from '../src/integrations/leaselog/pure.ts';
+import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaseRequest, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, LEASE_FIELDS, LEASE_OPS, screenForQuery } from '../src/integrations/leaselog/pure.ts';
 
 const decode = (url: string) => {
   assert.ok(url.startsWith('rentmanager://assistant?cmd='));
@@ -32,40 +32,57 @@ test('납부 요청 검증: 호실·금액 필수, 정수/범위, 날짜 형식�
   ] as const) assert.throws(() => buildPaymentRequest(bad as never), re, JSON.stringify(bad));
 });
 
-test('세입자 요청: 호실 없이 인적 사항만, 호실+계약 조건', () => {
-  assert.deepEqual(buildTenantRequest({ name: '박지후', phone: '010-5555-6666', guardian_phone: '010-1111-2222' }), {
+const auto = (op: Parameters<typeof buildLeaselogAutoLink>[0], i: Record<string, unknown>, ...t: [number?, (() => number)?]) => decode(buildLeaselogAutoLink(op, i, ...t).url);
+
+test('입주 요청: 호실 없이 인적 사항만, 호실+계약 조건', () => {
+  assert.deepEqual(buildLeaseRequest('move_in', { name: '박지후', phone: '010-5555-6666', guardian_phone: '010-1111-2222' }), {
     name: '박지후', phone: '010-5555-6666', guardianPhone: '010-1111-2222',
   });
   assert.deepEqual(
-    buildTenantRequest({ name: '박지후', room: '102', deposit: 3000000, rent: 400000, fee: 30000, start: '2026-12-01', end: '2027-11-30', pay_day: 5 }),
-    { name: '박지후', room: '102', deposit: 3000000, rent: 400000, fee: 30000, start: '2026-12-01', end: '2027-11-30', payDay: 5 },
+    buildLeaseRequest('move_in', { name: '박지후', room: '102', deposit: 3000000, down_pay: 300000, rent: 400000, fee: 0, start: '2026-12-01', end: '2027-11-30', pay_day: 5 }),
+    { name: '박지후', room: '102', deposit: 3000000, downPay: 300000, rent: 400000, fee: 0, start: '2026-12-01', end: '2027-11-30', payDay: 5 },
   );
 });
 
-test('세입자 요청 검증: 이름 필수, 호실 없는 계약 조건 거부, 납부일·기간 검사', () => {
-  for (const [bad, re] of [
-    [{}, /name/],
-    [{ name: '  ' }, /name/],
-    [{ name: 'a', rent: 400000 }, /room/],
-    [{ name: 'a', room: '1', pay_day: 0 }, /pay_day/],
-    [{ name: 'a', room: '1', pay_day: 32 }, /pay_day/],
-    [{ name: 'a', room: '1', pay_day: 5.5 }, /pay_day/],
-    [{ name: 'a', room: '1', start: '2026-12-01', end: '2026-11-01' }, /앞설 수 없어요/],
-    [{ name: 'a', room: '1', rent: '40만' }, /정수/],
-  ] as const) assert.throws(() => buildTenantRequest(bad as never), re, JSON.stringify(bad));
+test('입주·퇴실·계약 요청 검증', () => {
+  for (const [op, bad, re] of [
+    ['move_in', {}, /name/],
+    ['move_in', { name: '  ' }, /name/],
+    ['move_in', { name: 'a', rent: 400000 }, /room/],
+    ['move_in', { name: 'a', room: '1' }, /rent/],
+    ['move_in', { name: 'a', room: '1', rent: 1, pay_day: 32 }, /pay_day/],
+    ['move_in', { name: 'a', room: '1', rent: 1, pay_day: 5.5 }, /pay_day/],
+    ['move_in', { name: 'a', room: '1', rent: 1, start: '2026-12-01', end: '2026-11-01' }, /앞설 수 없어요/],
+    ['move_in', { name: 'a', room: '1', rent: '40만' }, /정수/],
+    ['move_out', {}, /room/],
+    ['move_out', { room: '1', ended_on: '2026-02-30' }, /존재하지/],
+    ['move_out', { room: '1', deposit_returned: 'yes' }, /true\/false/],
+    ['edit_contract', { room: '1' }, /바꿀 항목/],
+    ['tenant_info', { tenant: 'a' }, /바꿀 항목/],
+    ['change_terms', { room: '1' }, /rent/],
+    ['change_terms', { room: '1', rent: 1, from_month: '2026-13' }, /from_month/],
+    ['repair_status', { room: '1', status: 'open' }, /status/],
+    ['repair_status', { room: '1', status: 'sched' }, /date/],
+    ['delete_payment', { room: '1' }, /paid_on/],
+    ['add_room', {}, /room/],
+  ] as const) assert.throws(() => buildLeaseRequest(op, bad as never), re, `${op} ${JSON.stringify(bad)}`);
 });
 
-test('허용 목록에 없는 민감 필드(반환 계좌·차량번호·실거주자 등)는 입력에 있어도 요청에 포함되지 않는다', () => {
-  const r = buildTenantRequest({ name: '박지후', refundAcct: '국민 123-456-7890', car: '12가3456', resident: '아들', job: '회사', account: 'y' });
-  assert.deepEqual(r, { name: '박지후' });
-  const url = buildLeaselogLink('register_tenant', { name: '박지후', refundAcct: '국민 123-456-7890', car: '12가3456' });
-  assert.doesNotMatch(decodeURIComponent(url), /123-456|12가3456/);
+test('이름만으로도 보낼 수 있고, 다른 작업의 항목은 섞이지 않는다', () => {
+  assert.deepEqual(buildLeaseRequest('move_out', { tenant: '박지후', ended_on: '2026-12-20', deposit_returned: false, rent: 5 }), { tenant: '박지후', endedOn: '2026-12-20', depositReturned: false });
+  assert.deepEqual(buildLeaseRequest('change_terms', { room: '101', fee: 0, from_month: '2027-01', deposit: 1 }), { room: '101', fee: 0, from: '2027-01' });
+});
+
+test('허용 목록에 없는 민감 필드(반환 계좌·차량번호·실거주자 등)는 어떤 작업에도 포함되지 않는다', () => {
+  const extra = { refundAcct: '국민 123-456-7890', refund_acct: '123-456', car: '12가3456', resident: '아들', job: '회사', account: '123-456' };
+  assert.deepEqual(buildLeaseRequest('move_in', { name: '박지후', ...extra }), { name: '박지후' });
+  for (const op of LEASE_OPS) for (const k of Object.keys(extra)) assert.ok(!LEASE_FIELDS[op].fields.includes(k), `${op}.${k}`);
 });
 
 test('링크: 딥링크 형식, v/id/ts/op, 한글·특수문자 인코딩 왕복', () => {
-  const url = buildLeaselogLink('record_payment', { room: '101호', amount: 450000, memo: '가나다 & "라마" 100%' }, 1_700_000_000_000, () => 0.123456789);
-  assert.doesNotMatch(url, /[ "{}&]/, 'URL 에 인코딩되지 않은 문자가 없어야 함 (& 는 인코딩 필수)');
-  const c = decode(url);
+  const input = { room: '101호', amount: 450000, memo: '가나다 & "라마" 100%' };
+  assert.doesNotMatch(buildLeaselogAutoLink('record_payment', input).url, /[ "{}&]/, 'URL 에 인코딩되지 않은 문자가 없어야 함 (& 는 인코딩 필수)');
+  const c = auto('record_payment', input, 1_700_000_000_000, () => 0.123456789);
   assert.equal(c.v, 1);
   assert.equal(c.ts, 1_700_000_000_000);
   assert.equal(c.op, 'record_payment');
@@ -74,16 +91,15 @@ test('링크: 딥링크 형식, v/id/ts/op, 한글·특수문자 인코딩 왕�
 });
 
 test('링크: 호출마다 id 가 다르다 (재전송 방지용)', () => {
-  const a = decode(buildLeaselogLink('record_payment', { room: '1', amount: 1 }));
-  const b = decode(buildLeaselogLink('record_payment', { room: '1', amount: 1 }));
-  assert.notEqual(a.id, b.id);
+  assert.notEqual(auto('move_out', { room: '1' }).id, auto('move_out', { room: '1' }).id);
 });
 
 test('링크: 요청 크기 제한(8000자, LeaseLog 쪽 한도) 안에 들어온다', () => {
-  const url = buildLeaselogLink('register_tenant', { name: 'ㄱ'.repeat(100), phone: '1'.repeat(100), guardian: 'ㄴ'.repeat(100), room: 'ㄷ'.repeat(100), building: 'ㄹ'.repeat(100) });
-  assert.ok(decodeURIComponent(url.split('cmd=')[1]).length < 8000);
+  const long = 'ㄱ'.repeat(5000);
+  const max = (op: 'contract_doc' | 'move_in', o: Record<string, unknown>) => JSON.stringify(auto(op, o)).length;
+  assert.ok(max('contract_doc', { room: long, building: long, tenant: long, landlord: long, terms: long }) < 8000);
+  assert.ok(max('move_in', { name: long, phone: long, guardian: long, guardian_phone: long, room: long, building: long, rent: 1, memo: long }) < 8000);
 });
-
 
 test('화면 열기 요청: 필드 매핑(month → ym), 선택값 생략', () => {
   assert.deepEqual(buildShowRequest({ screen: 'income', month: '2026-10' }), { screen: 'income', ym: '2026-10' });
@@ -119,7 +135,7 @@ test('수리·하자 등록 요청: 필드 매핑, 분류·긴급 검증, 제목
   assert.throws(() => buildRepairRequest({ room: '101' }), /title/);
   assert.throws(() => buildRepairRequest({ title: 'x', kind: '이상한분류' }), /kind/);
   assert.throws(() => buildRepairRequest({ title: 'x', urgent: 'yes' }), /urgent/);
-  const link = decode(buildLeaselogLink('register_repair', { title: '보일러', room: '201' }, 1000, () => 0.5));
+  const link = auto('register_repair', { title: '보일러', room: '201' }, 1000, () => 0.5);
   assert.deepEqual({ v: link.v, op: link.op, title: link.title, room: link.room }, { v: 1, op: 'register_repair', title: '보일러', room: '201' });
 });
 

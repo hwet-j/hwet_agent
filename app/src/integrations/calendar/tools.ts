@@ -112,10 +112,11 @@ const calendarUpdateTool: AgentTool = {
   description:
     '내 "캘린더" 앱의 일정 하나를 **바로 수정**한다(바꾼 내용은 캘린더 앱이 구글에도 알아서 반영한다). event_id 는 반드시 calendar_app_events 결과의 id 를 쓴다. ' +
     '먼저 calendar_app_events 로 일정을 찾아 후보가 여럿이거나 불분명하면 사용자에게 어느 일정인지 묻는다. 바꿀 항목만 보낸다: 시간만 바꿀 때는 start 만 보내면 기존 길이가 유지된다. location·notes 를 빈 문자열로 보내면 지운다. ' +
-    '반복·음력 일정은 캘린더 앱이 거부한다(앱에서 직접 수정하도록 안내). 사용자가 요청하지 않은 일정은 건드리지 않는다. ' + dateTimeNote,
+    '반복 일정(조회 결과에 repeat 가 있음)은 한 회차만 바꿀 수 없고 모든 회차가 함께 바뀐다. 사용자가 전체를 바꾸라고 했거나 물어서 동의했을 때만 series_date 에 조회한 회차의 날짜를 넣는다(start·end 도 그 회차 기준). 음력 일정은 앱에서 직접 수정하도록 안내한다. ' +
+    '사용자가 요청하지 않은 일정은 건드리지 않는다. ' + dateTimeNote,
   inputSchema: {
     type: 'object',
-    properties: { event_id: eventIdProp, current_title: { type: 'string', description: '확인 화면에 보일 현재 제목' }, ...eventProps },
+    properties: { event_id: eventIdProp, current_title: { type: 'string', description: '확인 화면에 보일 현재 제목' }, ...eventProps, series_date: { type: 'string', description: '반복 일정의 모든 회차를 바꿀 때만: 조회한 회차의 날짜 YYYY-MM-DD' } },
     required: ['event_id'],
   },
   openLink: (i) => ({ app: 'calendar', label: '캘린더 앱에서 보기', date: typeof i.start === 'string' ? i.start.slice(0, 10) : new Date().toLocaleDateString('sv-SE') }),

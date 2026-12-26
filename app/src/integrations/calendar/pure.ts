@@ -282,6 +282,11 @@ export function buildCalendarUpdateLink(i: Record<string, unknown>, now: number 
   const cmd: Record<string, unknown> = { v: 1, id, ts: now, op: 'update', eventId };
   changeFields(i, cmd);
   if (Object.keys(cmd).length <= 5) throw new Error('바꿀 항목(title, start, end, allDay, location, notes)이 없어요');
+  const series = opt(i.series_date);
+  if (series) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(series)) throw new Error('series_date 는 조회한 회차의 날짜(YYYY-MM-DD)여야 해요');
+    cmd.series = series;
+  }
   return { id, url: `calendarapp://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}` };
 }
 
