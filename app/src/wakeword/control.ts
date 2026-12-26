@@ -46,16 +46,20 @@ function applyPolicy(p: WakePolicy): void {
 /** 켜기/끄기. 켜는 데 실패하면(권한 거부·미지원) false 를 돌려주고 저장하지 않는다 */
 export async function setWakeEnabled(on: boolean): Promise<boolean> {
   if (!wakeSupported()) return false;
-  if (!on) {
-    WakeWordNative!.stop();
-    await kvSet(KEY, '0');
+  try {
+    if (!on) {
+      await kvSet(KEY, '0'); // 먼저 저장해야 민감도 변경 뒤의 재시작이 끈 호출어를 다시 켜지 않는다
+      WakeWordNative!.stop();
+      return true;
+    }
+    if (!(await ensurePermissions())) return false;
+    applyPolicy(await getPolicy());
+    WakeWordNative!.start(await getThreshold());
+    await kvSet(KEY, '1');
     return true;
+  } catch {
+    return false;
   }
-  if (!(await ensurePermissions())) return false;
-  applyPolicy(await getPolicy());
-  WakeWordNative!.start(await getThreshold());
-  await kvSet(KEY, '1');
-  return true;
 }
 
 /** 앱을 열 때: 켜 둔 상태인데 서비스가 꺼져 있으면(재부팅·강제 종료 뒤) 다시 시작한다 */
@@ -100,6 +104,15 @@ export const openFullScreenSettings = () => {
   }
 };
 
+/** 호출어 뒤에 들은 말을 한 번 꺼낸다. 주소(say=)만으로는 말을 넘길 수 없다 */
+export function takeSaid(): string {
+  try {
+    return WakeWordNative?.takeSaid().trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export type WakeProbe = { level: number; lastHeard: number; testText: string; testAt: number; error: string };
 
 /** 호출 테스트 화면이 0.3초마다 읽는 값 */
@@ -140,6 +153,7 @@ export async function setSensitivity(v: Sensitivity): Promise<void> {
   await kvSet(SENS_KEY, v);
   if (wakeSupported() && WakeWordNative!.isRunning()) {
     WakeWordNative!.stop();
-    setTimeout(() => WakeWordNative?.start(THRESHOLD[v]), 600);
+    // 기다리는 사이에 껐으면 다시 켜지 않는다. 연달아 바꿨으면 마지막 값으로 시작한다
+    setTimeout(() => { void resumeWakeWord(); }, 600);
   }
 }

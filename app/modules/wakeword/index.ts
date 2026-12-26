@@ -4,6 +4,7 @@ type Native = {
   isSupported(): boolean;
   isRunning(): boolean;
   setTest(on: boolean): void;
+  takeSaid(): string;
   level(): number;
   testResult(): { text: string; at: number };
   lastError(): string;

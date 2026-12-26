@@ -22,6 +22,13 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
           body TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS expiries (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          due TEXT NOT NULL,
+          repeat_months INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS connectors (
           id TEXT PRIMARY KEY NOT NULL,
           manifest TEXT NOT NULL,

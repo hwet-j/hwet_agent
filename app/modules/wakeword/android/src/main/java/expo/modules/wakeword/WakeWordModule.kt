@@ -28,9 +28,15 @@ class WakeWordModule : Module() {
 
     /** 호출 테스트: 켜면 호출어 뒤의 말을 앱으로 보내지 않고 인식 결과만 돌려준다 */
     Function("setTest") { on: Boolean ->
-      WakeWordService.testMode = on
+      WakeWordService.testUntil = if (on) System.currentTimeMillis() + WakeWordService.TEST_MS else 0L
       if (on) { WakeWordService.testText = ""; WakeWordService.testAt = 0L }
       null
+    }
+
+    /** 호출어 뒤에 들은 말을 한 번 꺼낸다 (없으면 빈 글자) */
+    Function("takeSaid") {
+      val ctx = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      WakeWordService.takeSaid(ctx)
     }
 
     Function("level") { WakeWordService.level.toDouble() }

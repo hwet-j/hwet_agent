@@ -50,7 +50,23 @@ class WakeWordService : Service() {
     @Volatile var listening = false
     /** 테스트용: 마이크 입력 크기(0~1), 테스트 모드 여부, 마지막으로 인식한 말과 시각, 마지막 오류 */
     @Volatile var level = 0f
-    @Volatile var testMode = false
+    /** 테스트는 정해진 시각까지만: 끄지 않고 화면을 떠나도 진짜 호출이 계속 삼켜지지 않게 한다 */
+    @Volatile var testUntil = 0L
+    val testMode: Boolean get() = System.currentTimeMillis() < testUntil
+    const val TEST_MS = 180_000L
+
+    /** 인식한 말은 주소에 싣지 않고 앱 안에 둔다. 다른 앱이나 웹 링크가 주소만으로 비서에게 말을 시키지 못한다 */
+    fun putSaid(ctx: Context, said: String) {
+      ctx.getSharedPreferences("wakeword", Context.MODE_PRIVATE).edit().putString("said", said).putLong("saidAt", System.currentTimeMillis()).commit()
+    }
+    /** 한 번만 꺼낼 수 있다 (알림과 화면이 함께 열려도 두 번 답하지 않는다). 10분이 지난 말은 버린다 */
+    fun takeSaid(ctx: Context): String {
+      val sp = ctx.getSharedPreferences("wakeword", Context.MODE_PRIVATE)
+      val text = sp.getString("said", "").orEmpty()
+      val at = sp.getLong("saidAt", 0L)
+      sp.edit().remove("said").remove("saidAt").commit()
+      return if (System.currentTimeMillis() - at < 600_000L) text else ""
+    }
     @Volatile var testText = ""
     @Volatile var testAt = 0L
     @Volatile var lastError = ""
@@ -59,7 +75,7 @@ class WakeWordService : Service() {
     private const val CH_HEARD = "wakeword_heard"
     private const val ID_LISTEN = 7101
     private const val ID_HEARD = 7102
-    private const val SAY_URI = "hwetassistant://?say="
+    const val SAY_URI = "hwetassistant://?say=1"
     private val FILES = listOf("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt", "keywords.txt")
   }
 
@@ -348,7 +364,8 @@ class WakeWordService : Service() {
 
   /** 인식된 말을 앱에 넘겨 답하게 한다. 백그라운드에서 화면을 바로 못 띄우는 기기를 위해 알림(전체 화면/탭)도 함께 보낸다 */
   private fun onHeard(said: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("$SAY_URI${Uri.encode(said)}")).setPackage(packageName)
+    putSaid(this, said)
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SAY_URI)).setPackage(packageName)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     try { startActivity(intent) } catch (_: Throwable) {}
     channel(CH_HEARD, "호출어 감지", NotificationManager.IMPORTANCE_HIGH)

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,6 +17,7 @@ import { clearMemories, forgetMemories, loadMemories } from '@/agent/memory';
 import type { Memory } from '@/agent/memoryPure';
 import { exportBackup, importBackup } from '@/core/backup';
 import { getPolicy, getSensitivity, openFullScreenSettings, savePolicy, setSensitivity, type Sensitivity, openOverlaySettings, isWakeEnabled, setWakeEnabled, wakeDiag, wakeSupported, WAKE_PHRASE, type WakeDiag } from '@/wakeword/control';
+import { AutoBackupBox } from '@/components/auto-backup-box';
 import { WakeTest } from '@/components/wake-test';
 import { ago } from '@/integrations/statusPure';
 import { DEFAULT_POLICY, hourLabel, type WakePolicy } from '@/wakeword/policyPure';
@@ -101,8 +103,10 @@ export default function SettingsScreen() {
     await commit();
   };
   const testConn = async () => {
+    if (dbTok.trim() || dbHost.trim() !== (await getDbHost())) { setTestMsg('입력한 주소·토큰이 아직 저장되지 않았어요. 저장을 먼저 눌러 주세요.'); return; }
     setTesting(true); setTestMsg('');
     try {
+      await setModel(model); // 모델 칸에 적고 바로 누르면 아직 저장 전일 수 있다
       const conn = await getConnection();
       if (!conn) { setTestMsg('먼저 연결 정보를 저장해 주세요.'); return; }
       const m = await createClient(conn).messages.create({ model: await getModel(), max_tokens: 16, messages: [{ role: 'user', content: '안녕' }] });
@@ -117,7 +121,6 @@ export default function SettingsScreen() {
   }, []);
   useEffect(() => {
     isWakeEnabled().then(setWake);
-    loadMemories().then(setMems);
     getWebSearch().then(setWeb);
     getPolicy().then(setPolicy);
     getSensitivity().then(setSens);
@@ -127,6 +130,8 @@ export default function SettingsScreen() {
     });
     return () => sub.remove();
   }, []);
+  // 대화 중에 새로 기억한 것도 보이게 탭에 올 때마다 읽는다
+  useFocusEffect(useCallback(() => { loadMemories().then(setMems).catch(() => {}); }, []));
   const googleLogin = useGoogleLogin();
 
   useEffect(() => {
@@ -210,7 +215,7 @@ export default function SettingsScreen() {
               />
             )}
             <ThemedText type="smallBold">모델</ThemedText>
-            <Field value={model} onChangeText={setModelText} onEndEditing={() => setModel(model)} />
+            <Field value={model} onChangeText={setModelText} onEndEditing={async () => { await setModel(model); setModelText(await getModel()); }} />
             <ThemedText type="smallBold">가벼운 모델 (선택)</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">비워 두면 쓰지 않아요. 모델 이름을 적으면 새 대화의 짧은 한 앱 요청(예: 점심 9천원, 오늘 일정)만 이 모델로 처리해 토큰을 아껴요. 이어지는 대화·사진·긴 요청은 위 모델을 그대로 써요.</ThemedText>
             <Field value={lightModel} onChangeText={setLightModelText} onEndEditing={() => setLightModel(lightModel)} placeholder="예: claude-haiku-5-5" />
@@ -235,10 +240,10 @@ export default function SettingsScreen() {
 
           <Section collapsible defaultOpen={false}
             title="연동 앱 정보 읽기"
-            hint={`'이번 달 미납', '이번 주 일정'처럼 물으면 LeaseLog·캘린더 앱의 정보를 읽어 와요. 읽은 내용은 답변을 만들기 위해 Claude(Anthropic)로 전송돼요. LeaseLog 는 전화번호·주민번호·계좌·메모를 보내지 않고, 캘린더 앱은 일정 메모·참석자를 보내지 않아요. 읽기만 하며 데이터를 바꾸지 않아요. (LeaseLog 1.7.0 이상 필요)`}
+            hint={`'이번 달 미납', '이번 주 일정', '이번 달 지출'처럼 물으면 월세·캘린더·가계부·루틴 앱의 정보를 읽어 와요. 읽은 내용은 답변을 만들기 위해 Claude(Anthropic)로 전송돼요. LeaseLog 는 전화번호·주민번호·계좌·메모를 보내지 않고, 캘린더 앱은 일정 메모·참석자를 보내지 않아요. 앱별 연결 상태는 「연동 앱」 탭에서 봐요. 읽기만 하며 데이터를 바꾸지 않아요. (LeaseLog 1.7.0 이상 필요)`}
           >
             <ThemedText type="small" themeColor="textSecondary">
-              비서가 한 일은 「기록」 탭에서 확인할 수 있어요.
+              비서가 한 일은 「활동」 탭의 기록에서 확인할 수 있어요.
             </ThemedText>
           </Section>
 
@@ -435,18 +440,19 @@ export default function SettingsScreen() {
             </ThemedText>
           </Section>
 
-          <Section collapsible defaultOpen={false} title="자동화" hint="요약 알림·놓친 복약·만기 일정·새 버전 알림은 아래쪽 '자동화' 탭으로 옮겼어요.">
-            <ThemedText type="small" themeColor="textSecondary">하단 탭의 「자동화」에서 켜고 끌 수 있어요.</ThemedText>
+          <Section collapsible defaultOpen={false} title="자동화" hint="요약 알림·놓친 복약·만료일·새 버전 알림은 「활동」 탭 위쪽의 「자동화」에서 켜고 꺼요.">
+            <Button title="자동화 열기" kind="soft" onPress={() => router.navigate({ pathname: '/activity', params: { view: 'automation' } })} />
           </Section>
 
-          <Section collapsible defaultOpen={false} title="백업" hint="할 일·메모·기억을 파일로 내보내요. API 키와 대화 기록은 담지 않아요. 불러오면 없는 것만 더해져요.">
+          <Section collapsible defaultOpen={false} title="백업" hint="할 일·메모·기억·만료일을 파일로 내보내요. API 키와 대화 기록은 담지 않아요. 불러오면 없는 것만 더해져요.">
+            <AutoBackupBox />
             <Button title="백업 파일 내보내기" onPress={async () => { try { await exportBackup(); } catch (e) { Alert.alert('내보내지 못했어요', e instanceof Error ? e.message : String(e)); } }} />
             <Button title="백업에서 불러오기" kind="soft" onPress={async () => {
               try {
                 const r = await importBackup();
                 if (!r) return;
                 setMems(await loadMemories());
-                Alert.alert('불러왔어요', `할 일 ${r.tasks} · 메모 ${r.notes} · 기억 ${r.memories}건을 더했어요.`);
+                Alert.alert('불러왔어요', `할 일 ${r.tasks} · 메모 ${r.notes} · 기억 ${r.memories} · 만료일 ${r.expiries}건을 더했어요.`);
               } catch (e) { Alert.alert('불러오지 못했어요', e instanceof Error ? e.message : String(e)); }
             }} />
           </Section>

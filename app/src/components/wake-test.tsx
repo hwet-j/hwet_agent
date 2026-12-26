@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui';
@@ -7,6 +8,8 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { setWakeTest, wakeDiag, wakeProbe, WAKE_PHRASE, type WakeProbe } from '@/wakeword/control';
 import { levelBar, testStep } from '@/wakeword/testPure';
+
+const TEST_MS = 180_000; // 네이티브의 테스트 제한 시간과 같다
 
 /** 호출 테스트: 마이크 입력 → 호출어 감지 → 뒤이어 한 말의 인식 결과를 단계별로 보여 준다 (앱은 열지 않는다) */
 export function WakeTest({ enabled }: { enabled: boolean }) {
@@ -20,7 +23,9 @@ export function WakeTest({ enabled }: { enabled: boolean }) {
 
   useEffect(() => {
     if (!on) return;
+    setWakeTest(true);
     const id = setInterval(() => {
+      if (Date.now() - startedAt > TEST_MS) { setOn(false); return; }
       const p = wakeProbe();
       if (p) {
         setPeak((v) => Math.max(v * 0.9, p.level));
@@ -34,13 +39,15 @@ export function WakeTest({ enabled }: { enabled: boolean }) {
       clearInterval(id);
       setWakeTest(false);
     };
-  }, [on]);
+  }, [on, startedAt]);
+
+  // 다른 탭으로 가면 테스트를 끝낸다: 켜 둔 채로 두면 진짜 호출에도 비서가 열리지 않는다
+  useFocusEffect(useCallback(() => () => setOn(false), []));
 
   const start = () => {
     setStartedAt(Date.now());
     setPeak(0);
     setProbe(null);
-    setWakeTest(true);
     setOn(true);
   };
 
