@@ -30,7 +30,7 @@ export const CATALOG: CatalogApp[] = [
     examples: ['오늘 약 먹었나?', '비타민D 먹었어', '오늘 러닝 5km 뛰었어'],
   },
   {
-    id: 'leaselog', pkg: 'com.rentmanager.app', minVersion: '1.18.0', name: 'LeaseLog', tagline: '월세 · 세입자 관리', emoji: '🏠', openUrl: 'rentmanager://assistant', needs: '1.18.0 이상, 한 번 실행',
+    id: 'leaselog', pkg: 'com.rentmanager.app', minVersion: '1.19.0', name: 'LeaseLog', tagline: '월세 · 세입자 관리', emoji: '🏠', openUrl: 'rentmanager://assistant', needs: '1.19.0 이상, 한 번 실행',
     read: ['월별 수입, 미납, 납부 내역', '호실·공실·세입자 현황', '만기 임박 계약, 못 받은 잔금·돌려주지 않은 보증금'],
     write: ['납부·수리 기록 (바로 저장)', '입주·퇴실·재계약, 계약·월세·세입자 수정, 호실 추가', '계약서 작성(기록용)'],
     examples: ['저번 달 월 수입 알려줘', '이번 달 미납 있어?', '101호 45만원 입금했어'],
