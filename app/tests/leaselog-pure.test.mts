@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaseRequest, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, LEASE_FIELDS, LEASE_OPS, screenForQuery } from '../src/integrations/leaselog/pure.ts';
+import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaseRequest, buildPaymentRequest, buildQueryRequest, buildRepairRequest, buildShowRequest, LEASE_FIELDS, LEASE_OPS, screenForQuery, wakeUrls } from '../src/integrations/leaselog/pure.ts';
 
 const decode = (url: string) => {
   assert.ok(url.startsWith('rentmanager://assistant?cmd='));
@@ -173,4 +173,14 @@ test('입금: 세입자와 "정말 두 번" 표시를 보내고, 호실은 여�
   const many = Array.from({ length: 20 }, (_, i) => String(101 + i)).join(', ');
   assert.equal(buildLeaseRequest('add_room', { room: many }).room, many);
   assert.throws(() => buildLeaseRequest('cancel_renew', {}), /room/);
+});
+
+test('맡긴 명령을 깨우는 링크에는 이름·연락처·금액이 없고 id 는 같다', () => {
+  const l = buildLeaselogAutoLink('move_in', { name: '박철수', phone: '01012345678', room: '102', rent: 0, rent_free: true }, 1_700_000_000_000, () => 0.5);
+  assert.deepEqual([l.cmd.id, l.cmd.op, l.cmd.rentFree], [l.id, 'move_in', true]);
+  for (const u of Object.values(wakeUrls(l.cmd))) {
+    const c = JSON.parse(decodeURIComponent(u.split('cmd=')[1]));
+    assert.deepEqual(Object.keys(c).filter((k) => k !== 'bg'), ['v', 'id', 'ts', 'auto']);
+    assert.equal(c.id, l.id);
+  }
 });

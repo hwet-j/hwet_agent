@@ -3,7 +3,8 @@
  *
  * 프로토콜(상세는 LeaseLog 의 CLAUDE.md "AI 비서 연동"):
  *   rentmanager://assistant?cmd=<URL인코딩된 JSON {v:1,id,ts,op,...}>
- * 쓰기는 auto:true 로 보내 LeaseLog 가 바로 저장하고 결과(이름·호실·날짜·금액만)를 돌려준다. LEASE_OPS 는 LeaseLog 1.18.0 이상.
+ * 쓰기는 먼저 LeaseLog 제공자(approve)에 명령을 맡기고(LeaseLog 1.19.0~, 보낸 앱을 확인해 준다) 내용 없는 링크로 앱을 깨운다.
+ * auto:true 로 보내 LeaseLog 가 바로 저장하고 결과(이름·호실·날짜·금액만)를 돌려준다. LEASE_OPS 는 LeaseLog 1.18.0 이상.
  * 주민등록번호·계좌·차량번호는 이 경로로 보내지 않는다 (필드 허용 목록에 없음).
  */
 
@@ -113,6 +114,7 @@ const FIELD: Record<string, [string, (v: unknown, k: string) => unknown]> = {
   period: ['period', month],
   deposit_returned: ['depositReturned', bool],
   new_building: ['newBuilding', bool],
+  rent_free: ['rentFree', bool],
   memo: ['memo', (v, k) => str(v, k, 500)],
   note: ['note', (v, k) => str(v, k, 500)],
   terms: ['terms', (v, k) => str(v, k, 1500)],
@@ -124,12 +126,12 @@ const FIELD: Record<string, [string, (v: unknown, k: string) => unknown]> = {
 };
 const LEASE = ['room', 'building', 'tenant'];
 export const LEASE_FIELDS: Record<LeaseOp, { fields: string[]; required?: string[] }> = {
-  move_in: { fields: ['name', 'phone', 'guardian', 'guardian_phone', 'room', 'building', 'deposit', 'down_pay', 'down_paid_on', 'balance_paid_on', 'rent', 'fee', 'start', 'end', 'pay_day', 'memo'], required: ['name'] },
+  move_in: { fields: ['name', 'phone', 'guardian', 'guardian_phone', 'room', 'building', 'deposit', 'down_pay', 'down_paid_on', 'balance_paid_on', 'rent', 'fee', 'start', 'end', 'pay_day', 'memo', 'rent_free'], required: ['name'] },
   move_out: { fields: [...LEASE, 'ended_on', 'deposit_returned'] },
   reopen: { fields: LEASE },
   edit_contract: { fields: [...LEASE, 'start', 'end', 'ended_on', 'pay_day', 'deposit', 'down_pay', 'down_paid_on', 'balance_paid_on', 'deposit_returned'] },
-  change_terms: { fields: [...LEASE, 'rent', 'fee', 'from_month'] },
-  renew: { fields: [...LEASE, 'start', 'end', 'deposit', 'rent', 'fee'] },
+  change_terms: { fields: [...LEASE, 'rent', 'fee', 'from_month', 'rent_free'] },
+  renew: { fields: [...LEASE, 'start', 'end', 'deposit', 'rent', 'fee', 'rent_free'] },
   tenant_info: { fields: [...LEASE, 'new_name', 'phone', 'guardian', 'guardian_phone', 'note'] },
   add_room: { fields: ['room', 'building', 'kind', 'new_building'], required: ['room'] },
   repair_status: { fields: ['room', 'building', 'title', 'status', 'date', 'cost', 'payer'], required: ['status'] },
@@ -220,18 +222,21 @@ export function buildLeaselogAutoLink(
   input: Record<string, unknown>,
   now: number = Date.now(),
   rnd: () => number = Math.random,
-): { id: string; url: string; bgUrl: string } {
+): { id: string; cmd: Record<string, unknown>; url: string; bgUrl: string } {
   const body = op === 'record_payment' ? buildPaymentRequest(input) : op === 'register_repair' ? buildRepairRequest(input) : buildLeaseRequest(op, input);
   const id = newId(now, rnd);
   const cmd = { v: 1, id, ts: now, op, auto: true, ...body };
-  const bgCmd = { ...cmd, bg: true };
-  return {
-    id,
-    // url: 앱을 잠깐 여는 기존 방식(구버전 LeaseLog). bgUrl: 화면 없이 처리하는 투명 화면(LeaseLog 1.14.0~)
-    url: `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`,
-    bgUrl: `rentmanager://assistant-bg?cmd=${encodeURIComponent(JSON.stringify(bgCmd))}`,
-  };
+  return { id, cmd, ...autoUrls(cmd) };
 }
+
+// url: 앱을 잠깐 여는 기존 방식(구버전 LeaseLog). bgUrl: 화면 없이 처리하는 투명 화면(LeaseLog 1.14.0~)
+const autoUrls = (cmd: Record<string, unknown>) => ({
+  url: `rentmanager://assistant?cmd=${encodeURIComponent(JSON.stringify(cmd))}`,
+  bgUrl: `rentmanager://assistant-bg?cmd=${encodeURIComponent(JSON.stringify({ ...cmd, bg: true }))}`,
+});
+
+/** 명령을 이미 맡겼을 때 LeaseLog 를 깨우는 링크. 이름·연락처·금액은 넣지 않는다 (링크는 다른 앱이 볼 수도 있다) */
+export const wakeUrls = (cmd: Record<string, unknown>) => autoUrls({ v: cmd.v, id: cmd.id, ts: cmd.ts, auto: true });
 
 // ---- 읽기(query): LeaseLog 가 요약을 비서 앱으로 돌려준다 (연락처·주민번호·계좌·메모는 LeaseLog 쪽에서 아예 보내지 않음)
 export const QUERY_WHATS = ['overview', 'income', 'unpaid', 'payments', 'rooms', 'tenants', 'repairs'] as const;

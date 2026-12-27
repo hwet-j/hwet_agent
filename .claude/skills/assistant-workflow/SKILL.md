@@ -17,7 +17,7 @@ description: 개인 AI 비서 앱(com.hwetj.assistant, Expo SDK 58, 저장소 hw
 - API 키·토큰은 앱 설정 화면에서만 입력, 저장은 SecureStore. 채팅·코드·로그·커밋에 넣지 않는다.
 - 연결 방식 2가지(`Connection`): 직접 API 키 / Databricks AI Gateway(`https://<워크스페이스>/ai-gateway/anthropic`, Bearer 토큰, 모델명 `databricks-claude-sonnet-5-5`). 한쪽을 바꿀 때 다른 쪽이 깨지지 않게 한다.
 - 비용 절감 유지: 안정 시스템 블록·마지막 도구·마지막 메시지에 `cache_control`, 최근 10턴만 전송, 캐시가 거부되면 끄고 재시도하는 폴백. 사용량은 kv `usage_stats` 에 쌓아 설정 화면에 표시.
-- 다른 앱 연동은 상대 앱 규칙을 따른다: LeaseLog `rentmanager://assistant[-bg]`(구버전은 폴백)·스냅샷 ContentProvider, 가계부·루틴 ContentProvider(`com.hwetj.assistant` 만 허용), 캘린더 `calendarapp://assistant`. 연락처·계좌·메모는 응답으로 받지도, 모델에 보내지도 않는다. 쓰기는 폼 우선, `auto:true` 는 입금·수리처럼 명시된 경우만.
+- 다른 앱 연동은 상대 앱 규칙을 따른다: LeaseLog `rentmanager://assistant[-bg]`(구버전은 폴백, 저장 명령은 먼저 제공자 `approve` 로 맡기고 링크에는 id 만)·스냅샷 ContentProvider, 가계부·루틴 ContentProvider(`com.hwetj.assistant` 만 허용), 캘린더 `calendarapp://assistant`. 연락처·계좌·메모는 응답으로 받지도, 모델에 보내지도 않는다. 쓰기는 폼 우선, `auto:true` 는 입금·수리처럼 명시된 경우만.
 - 구글 클라이언트 ID 는 코드에 박지 않고 빌드 변수로 주입한다 (`docs/google-calendar-setup.md`).
 
 ## 확인

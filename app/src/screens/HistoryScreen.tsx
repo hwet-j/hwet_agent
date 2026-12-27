@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { clearActivity, listActivity, type ActivityRow } from '@/core/activity';
+import { maskPhones, redactInput } from '@/core/activityMask';
 import { dayLabel, FILTERS, filterRows, groupByDay, statusInfo, timeLabel, type Filter } from '@/core/activityView';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -82,10 +83,10 @@ export function HistoryScreen({ embedded = false }: { embedded?: boolean }) {
                 </View>
                 {expanded && (
                   <View style={styles.detail}>
-                    {item.user_text ? <Detail title="내가 한 말" text={item.user_text} /> : null}
+                    {item.user_text ? <Detail title="내가 한 말" text={maskPhones(item.user_text)} /> : null}
                     {st.hint ? <Detail title="참고" text={st.hint} /> : null}
                     <Detail title="비서가 보낸 값" text={pretty(item.input)} mono />
-                    {item.result ? <Detail title={item.status === 'error' || item.status === 'denied' ? '사유' : '결과'} text={item.result} mono /> : null}
+                    {item.result ? <Detail title={item.status === 'error' || item.status === 'denied' ? '사유' : '결과'} text={maskPhones(item.result)} mono /> : null}
                   </View>
                 )}
               </Pressable>
@@ -100,9 +101,9 @@ export function HistoryScreen({ embedded = false }: { embedded?: boolean }) {
 function pretty(json: string | null) {
   if (!json) return '(없음)';
   try {
-    return JSON.stringify(JSON.parse(json), null, 2);
+    return JSON.stringify(JSON.parse(redactInput(JSON.parse(json))), null, 2);
   } catch {
-    return json;
+    return maskPhones(json);
   }
 }
 

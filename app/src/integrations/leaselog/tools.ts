@@ -1,11 +1,12 @@
 import { Linking } from 'react-native';
 
 import type { AgentTool } from '@/agent/tool';
+import { callProvider } from '../../../modules/assistant-bridge';
 import { bridge } from '../bridge';
 import { serialApp } from '../serial';
-import { readSnapshot } from '../snapshot';
+import { AUTHORITY, readSnapshot } from '../snapshot';
 import { compactTable, pickLeaselog } from '../snapshotPure';
-import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaselogQueryLink, QUERY_WHATS, REPAIR_KINDS, screenForQuery, SHOW_SCREENS, type LeaselogAutoOp } from './pure';
+import { buildLeaselogAutoLink, buildLeaselogLink, buildLeaselogQueryLink, QUERY_WHATS, REPAIR_KINDS, screenForQuery, SHOW_SCREENS, wakeUrls, type LeaselogAutoOp } from './pure';
 
 async function openScreen(input: Record<string, unknown>) {
   const url = buildLeaselogLink('show', input); // 입력 검증 실패 시 여기서 예외 → 비서가 사용자에게 설명
@@ -24,7 +25,11 @@ function saveAuto(op: LeaselogAutoOp, input: Record<string, unknown>, label: str
 }
 
 async function saveAutoNow(op: LeaselogAutoOp, input: Record<string, unknown>, label: string) {
-  const { id, url, bgUrl } = buildLeaselogAutoLink(op, input); // 입력 검증 실패 시 여기서 예외
+  const link = buildLeaselogAutoLink(op, input); // 입력 검증 실패 시 여기서 예외
+  const { id } = link;
+  // LeaseLog 1.19.0 부터는 제공자에 맡긴 명령만 저장한다(다른 앱이 보낸 링크를 막기 위해). 구버전은 approve 를 몰라 예전처럼 링크에 담아 보낸다
+  const kept = await callProvider(AUTHORITY.leaselog, 'approve', link.cmd);
+  const { url, bgUrl } = kept.json && !kept.error ? wakeUrls(link.cmd) : link;
   const old = op === 'record_payment' || op === 'register_repair'; // 1.11.0 부터 되던 작업
   const reply = bridge.wait(id, 'leaselog', 25_000);
   reply.catch(() => {});
@@ -103,6 +108,7 @@ const text = (description: string) => ({ type: 'string', description });
 const int = (description: string) => ({ type: 'integer', description });
 const lease = { ...where, tenant: text('세입자 이름. 호실 대신 쓰거나, 호실과 함께 넣어 맞는 계약인지 확인한다') };
 const YMD = 'YYYY-MM-DD';
+const rentFree = { type: 'boolean', description: '월세가 0원일 때만: 월세를 받지 않는 계약(전세 등)이 맞다고 사용자가 확인했으면 true' };
 
 /** 확인 창에 보여줄 항목 이름. 연락처·보호자·메모는 넣지 않는다 (기록 탭의 "비서가 보낸 값"에는 원문이 이 기기에만 남는다) */
 const ROWS: [string, string, ((v: unknown) => string)?][] = [
@@ -129,7 +135,7 @@ const leaseTools: AgentTool[] = [
         name: text('세입자(계약자) 이름'), phone: text('전화번호'), guardian: text('보호자 이름'), guardian_phone: text('보호자 전화번호'), ...where,
         deposit: int('보증금 총액(원)'), down_pay: int('계약금(원). 나머지는 잔금으로 계산된다'), down_paid_on: text(`계약금 받은 날 ${YMD}`), balance_paid_on: text(`잔금 받은 날 ${YMD}`),
         rent: int('월세(원)'), fee: int('관리비(원)'), start: text(`입주일 ${YMD}. 생략하면 오늘`), end: text(`만기일 ${YMD}. 생략하면 1년`), pay_day: int('납부일(1~31). 생략하면 입주일의 날짜'),
-        memo: text('특약·비고'),
+        memo: text('특약·비고'), rent_free: rentFree,
       },
       required: ['name'],
     },
@@ -180,7 +186,7 @@ const leaseTools: AgentTool[] = [
     needsConfirm: false,
     describe: (i) => `월세 변경: ${who(i)}${i.rent != null ? ` 월세 ${won(i.rent)}` : ''}${i.fee != null ? ` 관리비 ${won(i.fee)}` : ''}`,
     description: '계약 도중 월세나 관리비를 정한 달부터 바꾼다(지난 달 청구액은 그대로). 결과의 fromPeriod(적용 기간)와 firstDue(새 금액을 처음 받는 날)를 알려 준다.',
-    inputSchema: { type: 'object', properties: { ...lease, rent: int('새 월세(원)'), fee: int('새 관리비(원)'), from_month: text('적용할 월분 YYYY-MM. 생략하면 이번 달분') } },
+    inputSchema: { type: 'object', properties: { ...lease, rent: int('새 월세(원)'), fee: int('새 관리비(원)'), from_month: text('적용할 월분 YYYY-MM. 생략하면 이번 달분'), rent_free: rentFree } },
     run: (i) => saveAuto('change_terms', i, '금액 변경'),
   },
   {
@@ -190,7 +196,7 @@ const leaseTools: AgentTool[] = [
     confirmEach: true,
     describe: (i) => `계약 갱신: ${who(i)}`,
     description: '재계약(갱신): 기존 계약을 보관하고 새 계약을 만든다(실행 전 확인을 받음). 말하지 않은 값은 기존 만기 다음 날부터 1년, 같은 금액으로 이어진다. duplicate 와 함께 differs 가 있으면 이미 갱신돼 있어 그 항목은 바뀌지 않은 것이라고 알린다.',
-    inputSchema: { type: 'object', properties: { ...lease, start: text(`새 계약 시작일 ${YMD}`), end: text(`새 만기일 ${YMD}`), deposit: int('보증금(원)'), rent: int('월세(원)'), fee: int('관리비(원)') } },
+    inputSchema: { type: 'object', properties: { ...lease, start: text(`새 계약 시작일 ${YMD}`), end: text(`새 만기일 ${YMD}`), deposit: int('보증금(원)'), rent: int('월세(원)'), fee: int('관리비(원)'), rent_free: rentFree } },
     preview: async (i) => rows(`계약 갱신: ${who(i)}`, i, '적지 않은 항목은 기존 만기 다음 날부터 1년, 같은 금액으로 이어져요.'),
     run: (i) => saveAuto('renew', i, '갱신'),
   },
