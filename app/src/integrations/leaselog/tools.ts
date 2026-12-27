@@ -112,7 +112,7 @@ const rentFree = { type: 'boolean', description: '월세가 0원일 때만: 월�
 
 /** 확인 창에 보여줄 항목 이름. 연락처·보호자·메모는 넣지 않는다 (기록 탭의 "비서가 보낸 값"에는 원문이 이 기기에만 남는다) */
 const ROWS: [string, string, ((v: unknown) => string)?][] = [
-  ['start', '시작일'], ['end', '만기일'], ['ended_on', '퇴실일'], ['deposit', '보증금', won], ['rent', '월세', won], ['fee', '관리비', won],
+  ['start', '시작일'], ['end', '만기일'], ['ended_on', '퇴실일'], ['deposit', '보증금', won], ['balance_paid_on', '보증금 받은 날'], ['rent', '월세', won], ['fee', '관리비', won],
   ['deposit_returned', '보증금 반환', (v) => (v ? '완료' : '아직')], ['paid_on', '입금일'], ['amount', '금액', won], ['period', '월분'],
 ];
 const rows = (head: string, i: Record<string, unknown>, tail: string) =>
@@ -195,9 +195,9 @@ const leaseTools: AgentTool[] = [
     needsConfirm: true,
     confirmEach: true,
     describe: (i) => `계약 갱신: ${who(i)}`,
-    description: '재계약(갱신): 기존 계약을 보관하고 새 계약을 만든다(실행 전 확인을 받음). 말하지 않은 값은 기존 만기 다음 날부터 1년, 같은 금액으로 이어진다. duplicate 와 함께 differs 가 있으면 이미 갱신돼 있어 그 항목은 바뀌지 않은 것이라고 알린다.',
-    inputSchema: { type: 'object', properties: { ...lease, start: text(`새 계약 시작일 ${YMD}`), end: text(`새 만기일 ${YMD}`), deposit: int('보증금(원)'), rent: int('월세(원)'), fee: int('관리비(원)'), rent_free: rentFree } },
-    preview: async (i) => rows(`계약 갱신: ${who(i)}`, i, '적지 않은 항목은 기존 만기 다음 날부터 1년, 같은 금액으로 이어져요.'),
+    description: '재계약(갱신): 기존 계약을 보관하고 새 계약을 만든다(실행 전 확인을 받음). 말하지 않은 값은 기존 만기 다음 날부터 1년, 같은 금액으로 이어진다. 보증금을 올리는데 올린 금액을 받았는지 말하지 않았으면 먼저 받았는지와 받은 날짜를 묻는다. 받았으면 balance_paid_on 에 받은 날짜를 넣고, 아직이면 비워 둔다(못 받은 돈으로 표시된다). 나중에 받으면 leaselog_edit_contract 의 balance_paid_on 으로 적는다. 결과에 notice 가 있으면 알린다. duplicate 와 함께 differs 가 있으면 이미 갱신돼 있어 그 항목은 바뀌지 않은 것이라고 알린다.',
+    inputSchema: { type: 'object', properties: { ...lease, start: text(`새 계약 시작일 ${YMD}`), end: text(`새 만기일 ${YMD}`), deposit: int('보증금 총액(원)'), balance_paid_on: text(`올린 보증금(못 받은 잔금이 있으면 그것까지)을 받은 날 ${YMD}. 아직 안 받았으면 비움`), rent: int('월세(원)'), fee: int('관리비(원)'), rent_free: rentFree } },
+    preview: async (i) => rows(`계약 갱신: ${who(i)}`, i, '적지 않은 항목은 기존 만기 다음 날부터 1년, 같은 금액으로 이어져요.' + (i.deposit != null && !i.balance_paid_on ? ' 보증금을 올렸다면 올린 금액은 아직 못 받은 돈으로 표시돼요.' : '')),
     run: (i) => saveAuto('renew', i, '갱신'),
   },
   {
@@ -206,7 +206,7 @@ const leaseTools: AgentTool[] = [
     needsConfirm: true,
     confirmEach: true,
     describe: (i) => `갱신 취소: ${who(i)}`,
-    description: '잘못한 재계약(갱신)을 취소하고 이전 계약으로 되돌린다(실행 전 확인을 받음). 새 계약에 입금·사진·계약서가 있으면 거절된다. 퇴실 취소는 leaselog_reopen.',
+    description: '잘못한 재계약(갱신)을 취소하고 이전 계약으로 되돌린다(실행 전 확인을 받음). 새 계약에 입금·사진·계약서가 있으면 거절된다. 결과에 notice 가 있으면(지워진 입금일) 꼭 알린다. 퇴실 취소는 leaselog_reopen.',
     inputSchema: { type: 'object', properties: lease },
     preview: async (i) => rows(`갱신 취소: ${who(i)}`, {}, '새로 만든 계약을 지우고 이전 계약으로 돌아가요.'),
     run: (i) => saveAuto('cancel_renew', i, '갱신 취소'),

@@ -173,6 +173,9 @@ test('입금: 세입자와 "정말 두 번" 표시를 보내고, 호실은 여�
   const many = Array.from({ length: 20 }, (_, i) => String(101 + i)).join(', ');
   assert.equal(buildLeaseRequest('add_room', { room: many }).room, many);
   assert.throws(() => buildLeaseRequest('cancel_renew', {}), /room/);
+  // 갱신하며 올린 보증금을 받은 날
+  assert.deepEqual(buildLeaseRequest('renew', { room: '101', deposit: 12000000, balance_paid_on: '2026-06-14' }), { room: '101', deposit: 12000000, balPaidOn: '2026-06-14' });
+  assert.throws(() => buildLeaseRequest('renew', { room: '101', balance_paid_on: '6월' }), /balance_paid_on/);
 });
 
 test('맡긴 명령을 깨우는 링크에는 이름·연락처·금액이 없고 id 는 같다', () => {

@@ -131,7 +131,7 @@ export const LEASE_FIELDS: Record<LeaseOp, { fields: string[]; required?: string
   reopen: { fields: LEASE },
   edit_contract: { fields: [...LEASE, 'start', 'end', 'ended_on', 'pay_day', 'deposit', 'down_pay', 'down_paid_on', 'balance_paid_on', 'deposit_returned'] },
   change_terms: { fields: [...LEASE, 'rent', 'fee', 'from_month', 'rent_free'] },
-  renew: { fields: [...LEASE, 'start', 'end', 'deposit', 'rent', 'fee', 'rent_free'] },
+  renew: { fields: [...LEASE, 'start', 'end', 'deposit', 'balance_paid_on', 'rent', 'fee', 'rent_free'] },
   tenant_info: { fields: [...LEASE, 'new_name', 'phone', 'guardian', 'guardian_phone', 'note'] },
   add_room: { fields: ['room', 'building', 'kind', 'new_building'], required: ['room'] },
   repair_status: { fields: ['room', 'building', 'title', 'status', 'date', 'cost', 'payer'], required: ['status'] },
