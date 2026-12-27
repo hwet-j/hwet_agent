@@ -122,7 +122,7 @@ const leaseTools: AgentTool[] = [
     description:
       '세입자 입주(입실)와 계약을 바로 저장한다. room 이 없으면 세입자만 등록한다. room 이 있으면 name·rent 가 꼭 필요하고, 보증금을 말하지 않았으면 한 번 물어본다. ' +
       '이미 다른 사람이 살고 있으면 거절되니 먼저 퇴실 처리가 필요하다고 알린다. 같은 이름의 세입자가 있으면 그 사람으로 연결하고(existingTenant) 비어 있던 연락처·보호자만 채운다(filled). kept 가 있으면 저장된 값이 달라 바꾸지 않은 것이니 leaselog_edit_tenant 로 바꿀지 묻는다. ' +
-      '결과의 partialPeriods(납부일이 입주일과 달라 산 날짜만큼만 받는 첫·마지막 기간)가 있으면 짧게 알린다.',
+      '결과의 partialPeriods(납부일이 입주일과 달라 산 날짜만큼만 받는 첫·마지막 기간)가 있으면 짧게 알린다. duplicate 와 함께 differs 가 있으면 이번에 말한 값(differs 항목)은 저장되지 않은 것이니 그렇게 알리고, 고칠지 물어 leaselog_edit_contract 나 leaselog_change_rent 를 쓴다.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -189,7 +189,7 @@ const leaseTools: AgentTool[] = [
     needsConfirm: true,
     confirmEach: true,
     describe: (i) => `계약 갱신: ${who(i)}`,
-    description: '재계약(갱신): 기존 계약을 보관하고 새 계약을 만든다(실행 전 확인을 받음). 말하지 않은 값은 기존 만기 다음 날부터 1년, 같은 금액으로 이어진다.',
+    description: '재계약(갱신): 기존 계약을 보관하고 새 계약을 만든다(실행 전 확인을 받음). 말하지 않은 값은 기존 만기 다음 날부터 1년, 같은 금액으로 이어진다. duplicate 와 함께 differs 가 있으면 이미 갱신돼 있어 그 항목은 바뀌지 않은 것이라고 알린다.',
     inputSchema: { type: 'object', properties: { ...lease, start: text(`새 계약 시작일 ${YMD}`), end: text(`새 만기일 ${YMD}`), deposit: int('보증금(원)'), rent: int('월세(원)'), fee: int('관리비(원)') } },
     preview: async (i) => rows(`계약 갱신: ${who(i)}`, i, '적지 않은 항목은 기존 만기 다음 날부터 1년, 같은 금액으로 이어져요.'),
     run: (i) => saveAuto('renew', i, '갱신'),

@@ -45,7 +45,8 @@ export const routinelogTools: AgentTool[] = [
       const now = new Date();
       const asked = typeof input.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : ymd(now);
       // 물어본 날짜의 기록을 읽는다 (최근 14일만 읽으면 그 전 날짜는 모두 놓친 것처럼 보인다)
-      const q = await call<RoutineQuery>('query', { from: asked, to: asked });
+      // 하루 시작이 새벽 4시면 자정 뒤에는 앱의 '오늘'이 어제라서 하루 전부터 읽는다
+      const q = await call<RoutineQuery>('query', { from: addDays(asked, -1), to: asked });
       const date = typeof input.date === 'string' ? asked : q.today;
       const items = dayItems(q, date, { today: q.today, hm: hm(now) });
       const left = items.filter((x) => x.status === 'pending' || x.status === 'overdue');
