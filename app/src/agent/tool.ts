@@ -6,6 +6,8 @@ export type AgentTool = {
   inputSchema: { type: 'object'; [k: string]: unknown };
   /** true 면 실행 전에 사용자에게 확인을 받는다. */
   needsConfirm: boolean;
+  /** true 면 같은 요청 안에서도 건마다 다시 묻는다 (퇴실·입금 삭제처럼 대상이 달라지면 위험한 도구) */
+  confirmEach?: boolean;
   /** true 를 돌려주면 needsConfirm 이어도 확인 없이 실행한다 (사용자가 설정에서 "확인 없이 바로"를 켠 경우) */
   skipConfirm?: () => Promise<boolean>;
   /** 확인 창에 보여줄 사람이 읽는 설명 */

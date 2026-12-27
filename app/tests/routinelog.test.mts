@@ -107,3 +107,13 @@ test('새 루틴 딥링크 경로 검증', () => {
   assert.throws(() => buildAddPath({ name: 'a', times: ['25:00'] }));
   assert.throws(() => buildAddPath({ name: 'a', days: '11111' }));
 });
+
+test('시각 없이 저장한 약도 하루 한 건으로 나온다', () => {
+  const r: Routine = { ...med, name: '감기약', schedule: 'daily', times: [] };
+  const now = { today: '2026-11-27', hm: '12:00' };
+  assert.equal(dayItems({ routines: [r], logs: [] }, '2026-11-27', now)[0].status, 'pending');
+  assert.equal(dayItems({ routines: [r], logs: [] }, '2026-11-26', now)[0].status, 'overdue');
+  const logs = [L({ routine: '감기약', date: '2026-11-27' })];
+  assert.equal(dayItems({ routines: [r], logs }, '2026-11-27', now)[0].status, 'done');
+  assert.equal(dayComplete({ logs }, r, '2026-11-27'), true);
+});

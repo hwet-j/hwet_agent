@@ -48,3 +48,12 @@ test('skipConfirm 이 true 면 묻지 않는다', async () => {
   assert.equal(await gate(tool('x', true, true), {}), true);
   assert.equal(asked, 0);
 });
+
+test('confirmEach 도구는 승인해도 건마다 다시 묻는다 (101호 퇴실 승인이 102호까지 이어지지 않는다)', async () => {
+  let asked = 0;
+  const gate = createApprovalGate(async () => { asked++; return true; });
+  const t = { ...(tool('leaselog_move_out', true) as object), confirmEach: true } as never;
+  await gate(t, { room: '101' });
+  await gate(t, { room: '102' });
+  assert.equal(asked, 2);
+});

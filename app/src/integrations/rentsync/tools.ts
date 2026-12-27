@@ -1,8 +1,8 @@
 import type { AgentTool } from '@/agent/tool';
 import { buildAddArgs } from '../flowledger/pure';
-import { call } from '../flowledger/tools';
+import { call, query as ledger } from '../flowledger/tools';
 import { query } from '../leaselog/tools';
-import { buildRentAdds, paymentRows } from './pure';
+import { buildRentAdds, missingCounts, paymentRows, RENT_MEMO } from './pure';
 
 const YM = /^\d{4}-(0[1-9]|1[0-2])$/;
 const CATEGORY = '부수입';
@@ -48,8 +48,13 @@ export const rentSyncTools: AgentTool[] = [
       let added = 0;
       let skipped = 0;
       const failed: string[] = [];
+      const [y, m] = month.split('-').map(Number);
+      const last = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+      const left = adds.length ? missingCounts(adds, (await ledger(`${month}-01`, last)).transactions) : new Map<string, number>();
       for (const a of adds) {
-        const base = { type: 'income', amount: a.amount, date: a.date, merchant: a.merchant, memo: 'LeaseLog 입금', tags: '월세' };
+        const key = `${a.date}|${a.amount}`;
+        if ((left.get(key) ?? 0) <= 0) { skipped++; continue; }
+        const base = { type: 'income', amount: a.amount, date: a.date, merchant: a.merchant, memo: RENT_MEMO, tags: '월세' };
         try {
           let r: { duplicate?: boolean };
           try {
@@ -60,7 +65,7 @@ export const rentSyncTools: AgentTool[] = [
             else throw e;
           }
           if (r.duplicate) skipped++;
-          else added++;
+          else { added++; left.set(key, left.get(key)! - 1); }
         } catch (e) {
           failed.push(`${a.label}: ${e instanceof Error ? e.message : '실패'}`);
         }

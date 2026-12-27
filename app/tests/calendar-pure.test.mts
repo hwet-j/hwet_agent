@@ -142,6 +142,10 @@ test('수정·삭제 링크: 일정 id 필수, 바뀐 항목만, 비우기', () 
   assert.throws(() => buildCalendarUpdateLink({ title: 'x' }), /event_id/);
   assert.throws(() => buildCalendarUpdateLink({ event_id: 'ev_1' }), /바꿀 항목/);
   assert.throws(() => buildCalendarUpdateLink({ event_id: '../x', title: 'a' }), /event_id/);
+  assert.equal('series' in u, false);
+  assert.equal(dec(buildCalendarUpdateLink({ event_id: 'ev_1', title: 'a', series_date: '2026-12-11' }).url).series, '2026-12-11');
+  assert.throws(() => buildCalendarUpdateLink({ event_id: 'ev_1', title: 'a', series_date: '매주' }), /series_date/);
+  assert.throws(() => buildCalendarUpdateLink({ event_id: 'ev_1', series_date: '2026-12-11' }), /바꿀 항목/);
   const d = dec(buildCalendarDeleteLink({ event_id: 'ev_9' }).url);
   assert.deepEqual({ op: d.op, eventId: d.eventId }, { op: 'delete', eventId: 'ev_9' });
   assert.throws(() => buildCalendarDeleteLink({}), /event_id/);

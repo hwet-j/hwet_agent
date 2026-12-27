@@ -42,9 +42,11 @@ export const routinelogTools: AgentTool[] = [
     describe: (i) => `RoutineLog 오늘 할 일 조회${i.date ? ` (${i.date})` : ''}`,
     openLink: () => ({ app: 'routinelog', label: 'RoutineLog에서 오늘 보기', path: 'today' }),
     async run(input) {
-      const q = await readQuery(14);
       const now = new Date();
-      const date = typeof input.date === 'string' ? input.date : q.today;
+      const asked = typeof input.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : ymd(now);
+      // 물어본 날짜의 기록을 읽는다 (최근 14일만 읽으면 그 전 날짜는 모두 놓친 것처럼 보인다)
+      const q = await call<RoutineQuery>('query', { from: asked, to: asked });
+      const date = typeof input.date === 'string' ? asked : q.today;
       const items = dayItems(q, date, { today: q.today, hm: hm(now) });
       const left = items.filter((x) => x.status === 'pending' || x.status === 'overdue');
       return { source: 'RoutineLog', date, now: hm(now), summary: { total: items.length, done: items.filter((x) => x.status === 'done').length, left: left.length }, items };

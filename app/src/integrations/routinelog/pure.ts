@@ -55,7 +55,12 @@ export function dayItems(q: Pick<RoutineQuery, 'routines' | 'logs'>, date: strin
       out.push({ routine: r.name, kind: r.kind, detail: r.detail, status: done >= target ? 'done' : 'pending', done, target, unit: r.unit });
       continue;
     }
-    for (const t of r.times ?? []) {
+    if (!r.times?.length) { // 시각 없이 저장한 약: 하루 한 건으로 본다
+      const l = logs[0];
+      out.push({ routine: r.name, kind: r.kind, detail: r.detail, status: l ? l.status : now && date < now.today ? 'overdue' : 'pending', ...(l?.logged_at ? { at: l.logged_at } : {}) });
+      continue;
+    }
+    for (const t of r.times) {
       const l = logs.find((x) => x.slot === t.time);
       const late = !!now && (date < now.today || (date === now.today && t.time < now.hm));
       const status: Item['status'] = l ? l.status : late ? 'overdue' : 'pending';
@@ -71,7 +76,8 @@ export function dayComplete(q: Pick<RoutineQuery, 'logs'>, r: Routine, date: str
   const logs = q.logs.filter((l) => l.routine === r.name && l.date === date);
   if (r.kind === 'habit') return logs.filter((l) => l.status === 'done').reduce((s, l) => s + (l.count ?? 1), 0) >= (r.daily_target ?? 1);
   const slots = r.times ?? [];
-  return slots.length > 0 && slots.every((t) => logs.some((l) => l.slot === t.time && l.status === 'done'));
+  if (!slots.length) return logs.some((l) => l.status === 'done');
+  return slots.every((t) => logs.some((l) => l.slot === t.time && l.status === 'done'));
 }
 
 /** 연속 일수: 해당일이 아닌 날은 건너뛰고, 오늘이 아직 미완료여도 끊지 않는다 */

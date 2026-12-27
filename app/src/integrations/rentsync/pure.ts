@@ -40,6 +40,24 @@ export interface RentAdd {
   label: string;
 }
 
+/** 가계부에 이미 들어간 월세 입금 (가계부 앱의 자동 반영 포함). 메모로 알아본다 */
+export const RENT_MEMO = 'LeaseLog 입금';
+type LedgerTx = { type?: string; amount: number; date: string; memo?: string | null };
+
+/**
+ * 날짜·금액별로 가계부에 더 넣어야 할 건수. 호실이나 건물 이름을 바꾸면 req_id 가 달라져 같은 입금이 새 건처럼 보이므로,
+ * 이미 들어간 건수를 세어 그만큼은 넣지 않는다.
+ */
+export function missingCounts(adds: { date: string; amount: number }[], existing: LedgerTx[]): Map<string, number> {
+  const left = new Map<string, number>();
+  for (const a of adds) left.set(`${a.date}|${a.amount}`, (left.get(`${a.date}|${a.amount}`) ?? 0) + 1);
+  for (const t of existing) {
+    const k = `${t.date}|${t.amount}`;
+    if (t.type === 'income' && t.memo === RENT_MEMO && left.has(k)) left.set(k, left.get(k)! - 1);
+  }
+  return left;
+}
+
 /** 같은 날 같은 호실·금액이 두 번 입금돼도 별개 건으로 반영되도록 순번을 붙인다 */
 export function buildRentAdds(rows: RentPayment[]): RentAdd[] {
   const seen = new Map<string, number>();
