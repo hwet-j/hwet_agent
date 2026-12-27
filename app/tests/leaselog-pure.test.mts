@@ -166,3 +166,11 @@ test('자동 저장 요청 링크: auto 표시와 id 를 돌려주고, 입력 �
   const r = JSON.parse(decodeURIComponent(buildLeaselogAutoLink('register_repair', { title: '보일러 고장', room: '201' }).url.split('cmd=')[1]));
   assert.equal(r.auto, true);
 });
+
+test('입금: 세입자와 "정말 두 번" 표시를 보내고, 호실은 여러 개를 한 번에 추가할 수 있다', () => {
+  assert.deepEqual(buildPaymentRequest({ room: '101', amount: 1, tenant: '김민수', again: true }), { room: '101', amount: 1, tenant: '김민수', again: true });
+  assert.equal('again' in buildPaymentRequest({ room: '101', amount: 1, again: false }), false);
+  const many = Array.from({ length: 20 }, (_, i) => String(101 + i)).join(', ');
+  assert.equal(buildLeaseRequest('add_room', { room: many }).room, many);
+  assert.throws(() => buildLeaseRequest('cancel_renew', {}), /room/);
+});

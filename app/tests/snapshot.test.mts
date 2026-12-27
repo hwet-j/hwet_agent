@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseSnapshot, pickCalendar, pickLeaselog, type Snapshot } from '../src/integrations/snapshotPure.ts';
+import { compactTable, parseSnapshot, pickCalendar, pickLeaselog, type Snapshot } from '../src/integrations/snapshotPure.ts';
 
 const NOW = new Date(2026, 10, 27, 12).getTime();
 const ls = (data: object, ts = NOW - 3600_000): Snapshot => ({ v: 1, app: 'leaselog', ts, data });
@@ -85,4 +85,18 @@ test('수리·하자: 스냅샷에서 상태별로 거른다 (op:query 결과와
   const none = pickLeaselog({ v: 1, app: 'leaselog', ts: NOW, data: {} } as unknown as Snapshot, { what: 'repairs' }, NOW);
   assert.equal(none.ok, false);
   assert.match((none as any).detail, /1\.10\.0/);
+});
+
+test('호실이 80개여도 표로 줄이면 결과가 잘리지 않고, 짧은 목록은 그대로다', () => {
+  const room = (i: number) => ({ building: '행복빌라', room: `${100 + i}`, status: 'occupied', tenant: '홍길동', rent: 450000, fee: 50000, deposit: 5000000, start: '2026-01-10', end: '2027-01-09', payDay: 10 });
+  const t = compactTable(Array.from({ length: 80 }, (_, i) => room(i))) as any;
+  assert.ok(JSON.stringify({ source: 'LeaseLog(백그라운드)', what: 'rooms', asOf: '2026-11-27T10:00', data: t }).length < 8000);
+  assert.equal(t.rows.length, 80);
+  assert.equal(t.rows[79][t.columns.indexOf('room')], '179');
+  assert.deepEqual(compactTable([room(1)]), [room(1)]);
+});
+
+test('입금 목록에서 고유 번호는 비서에게 보내지 않는다', () => {
+  const s = ls({ payments: { '2026-10': [{ id: 'x1', room: '101', amount: 1 }] } });
+  assert.deepEqual((pickLeaselog(s, { what: 'payments', month: '2026-10' }, NOW) as any).data, [{ room: '101', amount: 1 }]);
 });

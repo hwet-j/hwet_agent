@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildRentAdds, paymentRows } from '../src/integrations/rentsync/pure.ts';
+import { buildRentAdds, missingCounts, paymentRows, RENT_MEMO } from '../src/integrations/rentsync/pure.ts';
 
 const REQ = /^[A-Za-z0-9_.:\-]{1,64}$/;
 
@@ -44,4 +44,11 @@ test('금액·날짜·호실이 다르면 req_id 도 다르다', () => {
 test('가계부 앱(src/lib/rentSync.ts)과 같은 req_id 를 만든다 (고정 값)', () => {
   const a = buildRentAdds([{ date: '2026-11-05', building: 'A', room: '101', amount: 450000 }])[0];
   assert.equal(a.req_id, 'rent:20261105:q1k1pu:1');
+});
+
+test('호실 이름이 바뀌어 req_id 가 달라져도 이미 들어간 건수만큼은 다시 넣지 않는다', () => {
+  const adds = [{ date: '2026-11-05', amount: 500 }, { date: '2026-11-05', amount: 500 }, { date: '2026-11-06', amount: 500 }];
+  const tx = (o: object) => ({ type: 'income', memo: RENT_MEMO, date: '2026-11-05', amount: 500, ...o });
+  const left = missingCounts(adds, [tx({}), tx({ memo: '용돈' }), tx({ type: 'expense' }), tx({ amount: 501 })]);
+  assert.deepEqual([...left.values()], [1, 1]);
 });

@@ -6,6 +6,7 @@ import {
   type LedgerQuery, type Tx, type TxFilter,
 } from './pure';
 
+const DAY_MS = 86_400_000;
 const AUTO_KEY = 'flowledger_auto';
 /** 설정에서 "가계부 기록은 확인 없이 바로 저장"을 켰는지 */
 export const getAutoRecord = async () => (await kvGet(AUTO_KEY)) === '1';
@@ -30,7 +31,7 @@ export async function call<T = any>(method: string, arg: unknown): Promise<T> {
   }
 }
 
-const query = (from: string, to: string, limit = 3000, includeItems = false) => call<LedgerQuery>('query', { from, to, limit, ...(includeItems ? { include_items: true } : {}) });
+export const query = (from: string, to: string, limit = 3000, includeItems = false) => call<LedgerQuery>('query', { from, to, limit, ...(includeItems ? { include_items: true } : {}) });
 
 function period(i: Record<string, unknown>, defFromDays = 30): { from: string; to: string } {
   const today = new Date();
@@ -229,8 +230,11 @@ export const flowledgerTools: AgentTool[] = [
     async preview(input) {
       const id = String(input.id);
       try {
-        const q = await query('2000-01-01', ymd(new Date(Date.now() + 366 * 86_400_000)).replace(/^(\d{4})/, (y) => String(Math.min(+y, 2100))), 3000).catch(() => null);
-        const t = q?.transactions.find((x) => x.id === id);
+        // 가계부는 한 번에 400일까지만 읽을 수 있어, 앞으로 1년부터 거꾸로 나눠 찾는다 (최대 5년 전까지)
+        let t: Tx | undefined;
+        for (let end = Date.now() + 366 * DAY_MS, n = 0; !t && n < 6; n++, end -= 400 * DAY_MS) {
+          t = (await query(ymd(new Date(end - 399 * DAY_MS)), ymd(new Date(end)), 3000)).transactions.find((x) => x.id === id);
+        }
         if (t) return `삭제할 거래:\n${t.date} · ${won(t.amount)} · ${t.category ?? ''} · ${t.merchant ?? ''}`;
       } catch { /* 아래 기본 문구 */ }
       return `거래 ${id.slice(0, 12)} 를 삭제해요.`;

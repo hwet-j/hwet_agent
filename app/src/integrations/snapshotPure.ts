@@ -31,6 +31,22 @@ export type Picked = { ok: true; data: unknown; asOf: string; stale: boolean; no
 
 const freshness = (snap: Snapshot, now: number) => ({ asOf: localIso(snap.ts), stale: now - snap.ts > STALE_MS });
 
+/** 입금 고유 번호는 가계부 앱이 중복을 가릴 때만 쓴다. 비서에게는 필요 없다 */
+const dropIds = (v: any) => {
+  const strip = (l: any[]) => l.map((x) => { if (!x || typeof x !== 'object') return x; const { id: _id, ...rest } = x; return rest; });
+  return Array.isArray(v) ? strip(v) : Array.isArray(v?.items) ? { ...v, items: strip(v.items) } : v;
+};
+
+/** 항목이 많은 목록을 {columns, rows} 표로 바꾼다. 항목마다 되풀이되는 이름을 줄여 결과가 길이 제한에 잘리지 않게 한다 */
+export function compactTable(data: unknown, min = 20): unknown {
+  const d = data as any;
+  const list: any[] | null = Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : null;
+  if (!list || list.length < min || !list.every((x) => x && typeof x === 'object' && !Array.isArray(x))) return data;
+  const columns = [...new Set(list.flatMap((x) => Object.keys(x)))];
+  const rows = list.map((x) => columns.map((k) => x[k] ?? null));
+  return { count: list.length, columns, rows, ...(d.truncated ? { truncated: true } : {}) };
+}
+
 export function pickLeaselog(snap: Snapshot, input: { what?: unknown; year?: unknown; month?: unknown; status?: unknown }, now: number = Date.now()): Picked {
   const d = snap.data ?? {};
   const f = freshness(snap, now);
@@ -61,7 +77,7 @@ export function pickLeaselog(snap: Snapshot, input: { what?: unknown; year?: unk
     case 'payments': {
       const month = typeof input.month === 'string' ? input.month : ym(today);
       const v = d.payments?.[month];
-      if (v != null) return { ok: true, data: v, ...f };
+      if (v != null) return { ok: true, data: dropIds(v), ...f };
       // 스냅샷에 없는 달은 입금 내역이 없는 달일 수 있다 (앱은 입금이 있는 달만 담음)
       const known = Object.keys(d.payments ?? {}).sort();
       if (known.length && month >= known[0] && month <= known[known.length - 1]) {

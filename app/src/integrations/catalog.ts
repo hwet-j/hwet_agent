@@ -30,15 +30,15 @@ export const CATALOG: CatalogApp[] = [
     examples: ['오늘 약 먹었나?', '비타민D 먹었어', '오늘 러닝 5km 뛰었어'],
   },
   {
-    id: 'leaselog', pkg: 'com.rentmanager.app', minVersion: '1.8.0', name: 'LeaseLog', tagline: '월세 · 세입자 관리', emoji: '🏠', openUrl: 'rentmanager://assistant', needs: '1.8.0 이상, 한 번 실행',
-    read: ['월별 수입, 미납, 납부 내역', '호실·공실·세입자 현황', '만기 임박 계약'],
-    write: ['월세 납부 입력 화면 열기 (저장은 LeaseLog에서)', '세입자·계약 등록 화면 열기'],
+    id: 'leaselog', pkg: 'com.rentmanager.app', minVersion: '1.18.0', name: 'LeaseLog', tagline: '월세 · 세입자 관리', emoji: '🏠', openUrl: 'rentmanager://assistant', needs: '1.18.0 이상, 한 번 실행',
+    read: ['월별 수입, 미납, 납부 내역', '호실·공실·세입자 현황', '만기 임박 계약, 못 받은 잔금·돌려주지 않은 보증금'],
+    write: ['납부·수리 기록 (바로 저장)', '입주·퇴실·재계약, 계약·월세·세입자 수정, 호실 추가', '계약서 작성(기록용)'],
     examples: ['저번 달 월 수입 알려줘', '이번 달 미납 있어?', '101호 45만원 입금했어'],
   },
   {
     id: 'calendar', pkg: 'com.hwetj.calendar', name: '캘린더', tagline: '내가 만든 일정 앱', emoji: '📅', openUrl: 'calendarapp://', needs: '최신 버전, 한 번 실행',
     read: ['기간별 일정 (반복 일정 포함)'],
-    write: ['새 일정 화면 열기 (저장은 캘린더에서)'],
+    write: ['일정 등록·수정·삭제 (바로 저장)', '반복 일정 전체 수정'],
     examples: ['이번 주 일정 알려줘', '내일 오후 3시 치과 약속 잡아줘'],
   },
   {

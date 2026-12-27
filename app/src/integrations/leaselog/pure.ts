@@ -8,7 +8,7 @@
  */
 
 /** 입주·퇴실·계약 등 LeaseLog 1.18.0 부터 바로 저장할 수 있는 작업 */
-export const LEASE_OPS = ['move_in', 'move_out', 'reopen', 'edit_contract', 'change_terms', 'renew', 'tenant_info', 'add_room', 'repair_status', 'delete_payment', 'contract_doc'] as const;
+export const LEASE_OPS = ['move_in', 'move_out', 'reopen', 'edit_contract', 'change_terms', 'renew', 'tenant_info', 'add_room', 'repair_status', 'delete_payment', 'contract_doc', 'cancel_renew'] as const;
 export type LeaseOp = (typeof LEASE_OPS)[number];
 export type LeaselogAutoOp = 'record_payment' | 'register_repair' | LeaseOp;
 
@@ -64,6 +64,8 @@ export function buildPaymentRequest(i: Record<string, unknown>) {
     paidOn: date(i.paid_on, 'paid_on'),
     period: i.period == null ? undefined : (typeof i.period === 'string' && YM.test(i.period) ? i.period : (() => { throw new Error('period 는 YYYY-MM 형식이어야 해요'); })()),
     memo: str(i.memo, 'memo', 100),
+    tenant: str(i.tenant, 'tenant', 40),
+    again: i.again === true ? true : undefined,
   });
 }
 
@@ -133,6 +135,7 @@ export const LEASE_FIELDS: Record<LeaseOp, { fields: string[]; required?: string
   repair_status: { fields: ['room', 'building', 'title', 'status', 'date', 'cost', 'payer'], required: ['status'] },
   delete_payment: { fields: ['room', 'building', 'paid_on', 'amount', 'period'], required: ['room'] },
   contract_doc: { fields: [...LEASE, 'date', 'landlord', 'terms'] },
+  cancel_renew: { fields: LEASE },
 };
 
 export function buildLeaseRequest(op: LeaseOp, i: Record<string, unknown>) {
@@ -144,6 +147,7 @@ export function buildLeaseRequest(op: LeaseOp, i: Record<string, unknown>) {
     if (v !== undefined) out[to] = v;
     else if (required.includes(k)) throw new Error(`${k} 가 필요해요`);
   }
+  if (op === 'add_room') out.room = str(i.room, 'room', 200); // "103, 104" 처럼 여러 호실을 한 번에 보낼 수 있다
   if (fields.includes('tenant') && !out.room && !out.tenant) throw new Error('room(호실)이나 tenant(세입자 이름)가 필요해요');
   if (out.start && out.end && String(out.end) < String(out.start)) throw new Error('end 는 start 보다 앞설 수 없어요');
   if (op === 'move_in') {

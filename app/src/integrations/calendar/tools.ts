@@ -102,7 +102,11 @@ async function sendToCalendarAppNow(link: { id: string; url: string }, what: str
   }
 }
 
-const eventIdProp = { type: 'string', description: 'calendar_app_events 결과에 나온 일정 id 를 그대로(추측 금지)' };
+/** 이번 실행에서 비서가 구글에 직접 넣은 일정. 캘린더 앱은 다음 동기화 전까지 모르므로 수정·삭제도 구글에서 한다 */
+const addedInGoogle = new Set<string>();
+const viaGoogle = async (input: Record<string, unknown>) => addedInGoogle.has(String(input.event_id)) && (await isGoogleConnected().catch(() => false));
+
+const eventIdProp = { type: 'string', description: 'calendar_app_events 또는 방금 calendar_app_add_event 결과에 나온 일정 id 를 그대로(추측 금지)' };
 
 const calendarUpdateTool: AgentTool = {
   name: 'calendar_app_update_event',
@@ -112,7 +116,7 @@ const calendarUpdateTool: AgentTool = {
   description:
     '내 "캘린더" 앱의 일정 하나를 **바로 수정**한다(바꾼 내용은 캘린더 앱이 구글에도 알아서 반영한다). event_id 는 반드시 calendar_app_events 결과의 id 를 쓴다. ' +
     '먼저 calendar_app_events 로 일정을 찾아 후보가 여럿이거나 불분명하면 사용자에게 어느 일정인지 묻는다. 바꿀 항목만 보낸다: 시간만 바꿀 때는 start 만 보내면 기존 길이가 유지된다. location·notes 를 빈 문자열로 보내면 지운다. ' +
-    '반복 일정(조회 결과에 repeat 가 있음)은 한 회차만 바꿀 수 없고 모든 회차가 함께 바뀐다. 사용자가 전체를 바꾸라고 했거나 물어서 동의했을 때만 series_date 에 조회한 회차의 날짜를 넣는다(start·end 도 그 회차 기준). 음력 일정은 앱에서 직접 수정하도록 안내한다. ' +
+    '반복 일정(조회 결과에 repeat 가 있음)은 한 회차만 바꿀 수 없고 모든 회차가 함께 바뀐다. 사용자가 전체를 바꾸라고 했거나 물어서 동의했을 때만 series_date 에 조회한 회차의 날짜를 넣는다(start·end 도 그 회차 기준). 음력 일정과, 여러 요일·"둘째 화요일" 같은 반복의 날짜 이동은 앱에서 직접 수정하도록 안내한다. ' +
     '사용자가 요청하지 않은 일정은 건드리지 않는다. ' + dateTimeNote,
   inputSchema: {
     type: 'object',
@@ -126,6 +130,10 @@ const calendarUpdateTool: AgentTool = {
     return rows.join('\n');
   },
   async run(input) {
+    if (await viaGoogle(input)) {
+      const r = await updateEvent(input.event_id, { ...input, all_day: input.allDay });
+      return { source: '구글 캘린더(백그라운드)', updated: true, event: r.updated, note: '캘린더 앱에는 다음 동기화 때 나타나요.' };
+    }
     const data = await sendToCalendarApp(buildCalendarUpdateLink(input), '수정');
     return { source: '캘린더 앱', updated: true, event: data };
   },
@@ -144,6 +152,11 @@ const calendarDeleteTool: AgentTool = {
     return `삭제할 일정: ${input.current_title ?? input.event_id}\n\n삭제하면 되돌릴 수 없어요.`;
   },
   async run(input) {
+    if (await viaGoogle(input)) {
+      const r = await deleteEvent(input.event_id);
+      addedInGoogle.delete(String(input.event_id));
+      return { source: '구글 캘린더(백그라운드)', deleted: true, event: r.deleted };
+    }
     const data = await sendToCalendarApp(buildCalendarDeleteLink(input), '삭제');
     return { source: '캘린더 앱', deleted: true, event: data };
   },
@@ -158,9 +171,9 @@ const calendarAddTool: AgentTool = {
   description:
     '내 "캘린더" 앱에 일정을 **바로 등록**한다(새 창을 열어 사용자가 저장하게 하지 않는다). 캘린더 앱이 구글과 연결돼 있으면 구글 캘린더에도 자동으로 올라간다. ' +
     '"내일 3시에 치과 넣어줘" 같은 일정 추가 요청의 기본 도구다. 시간(또는 날짜)을 말하지 않았으면 추측하지 말고 먼저 묻는다. 기간을 말하지 않으면 1시간. ' +
-    '등록 전에 calendar_app_events(또는 gcal_list_events)로 그 시간대에 겹치는 일정이 있는지 보고, 겹치면 알려 준 뒤 사용자가 원하면 등록한다. ' +
+    '등록 전에 calendar_app_events 로 그 시간대에 겹치는 일정이 있는지 보고, 겹치면 알려 준 뒤 사용자가 원하면 등록한다. ' +
     '비서에 구글 계정이 연결돼 있으면 캘린더 앱을 열지 않고 구글 캘린더에 백그라운드로 넣는다(앱에는 다음 동기화 때 보임). 연결이 없으면 앱을 잠깐 열어 등록한다. 결과의 duplicate 가 true 면 이미 같은 일정이 있어 새로 만들지 않은 것이다. googleSynced 가 false 면 기기에만 저장되고 나중에 구글에 올라간다. ' +
-    '수정·삭제는 이 도구로 못 한다(구글 캘린더가 연결돼 있으면 gcal 도구, 아니면 캘린더 앱에서 직접 하도록 안내). ' + dateTimeNote,
+    '고치거나 지울 때는 calendar_app_update_event, calendar_app_delete_event 에 결과의 id 를 쓴다. ' + dateTimeNote,
   inputSchema: { type: 'object', properties: eventProps, required: ['title', 'start'] },
   openLink: (i) => ({ app: 'calendar', label: '캘린더 앱에서 보기', date: typeof i.start === 'string' ? i.start.slice(0, 10) : new Date().toLocaleDateString('sv-SE') }),
   async preview(input) {
@@ -173,6 +186,7 @@ const calendarAddTool: AgentTool = {
     if (await isGoogleConnected().catch(() => false)) {
       try {
         const r = await addEvent(input as unknown as NewEvent);
+        if (r.created.id) addedInGoogle.add(r.created.id);
         return { source: '구글 캘린더(백그라운드)', added: true, event: r.created, note: '캘린더 앱에는 다음 동기화 때 나타나요.' };
       } catch {
         /* 아래 앱 등록으로 */
