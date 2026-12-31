@@ -1,6 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import * as Notifications from 'expo-notifications';
-import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useIncomingShare } from 'expo-sharing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,8 +24,7 @@ import { loadHistory, saveHistory } from '@/agent/chatStore';
 import { line as usageLine } from '@/agent/usagePure';
 import { loadUsage, recordUsage, resetChatUsage, subscribeUsage } from '@/core/usage';
 import { builtinTools } from '@/builtin/tools';
-import { RichText } from '@/components/rich-text';
-import { needsWide } from '@/components/richTextPure';
+import { ChatRow } from '@/components/chat-row';
 import { VoiceOverlay } from '@/components/voice-overlay';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -43,7 +41,9 @@ import { integrationTools } from '@/integrations';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import { askConfirm, openAppLink, QUICK, SUGGESTIONS, toItems, type Item } from '@/screens/chatSupport';
+import { askConfirm, QUICK, SUGGESTIONS, toItems, type Item } from '@/screens/chatSupport';
+
+const renderRow = ({ item }: { item: Item }) => <ChatRow item={item} />;
 
 export default function ChatScreen() {
   const theme = useTheme();
@@ -356,41 +356,7 @@ export default function ChatScreen() {
                 </View>
               ) : undefined
             }
-            renderItem={({ item }) => {
-              if (item.kind === 'tool') {
-                return (
-                  <View style={[styles.toolChip, { backgroundColor: item.failed ? theme.danger + '22' : theme.backgroundElement }]}>
-                    <ThemedText type="small" style={{ color: item.failed ? theme.danger : theme.textSecondary }} numberOfLines={2}>
-                      {item.icon} {item.text}
-                      {item.failed ? ' · 실패' : ''}
-                    </ThemedText>
-                  </View>
-                );
-              }
-              if (item.kind === 'link') {
-                return (
-                  <Pressable accessibilityRole="button" onPress={() => openAppLink(item.link)}
-                    style={[styles.linkBtn, { borderColor: theme.accent }]}>
-                    <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                      ↗ {item.link.label}
-                    </ThemedText>
-                  </Pressable>
-                );
-              }
-              const mine = item.kind === 'user';
-              const wide = !mine && needsWide(item.text);
-              return (
-                <Pressable
-                  onLongPress={async () => {
-                    await Clipboard.setStringAsync(item.text);
-                    Alert.alert('복사했어요');
-                  }}
-                  delayLongPress={350}
-                  style={[styles.bubble, wide && styles.wideBubble, mine ? [styles.mine, { backgroundColor: theme.accent }] : [styles.theirs, { backgroundColor: theme.backgroundElement }]]}>
-                  {mine ? <ThemedText selectable style={{ color: '#fff' }}>{item.text}</ThemedText> : <RichText text={item.text} color={theme.text} />}
-                </Pressable>
-              );
-            }}
+            renderItem={renderRow}
           />
           {error && (
             <View style={[styles.errorBar, { backgroundColor: theme.danger + '1A' }]}>
@@ -477,12 +443,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.two },
   chip: { borderRadius: 18, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   bubble: { maxWidth: '86%', paddingHorizontal: Spacing.three, paddingVertical: Spacing.two + 2, borderRadius: 18 },
-  wideBubble: { width: '92%', maxWidth: '92%' },
-  mine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
-  theirs: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
   thinking: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  toolChip: { alignSelf: 'flex-start', maxWidth: '92%', borderRadius: 12, paddingHorizontal: Spacing.two + 2, paddingVertical: Spacing.one + 1 },
-  linkBtn: { alignSelf: 'flex-start', borderWidth: 1.5, borderRadius: 16, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   errorBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginHorizontal: Spacing.two, marginBottom: Spacing.one, padding: Spacing.two + 2, borderRadius: 12 },
   onboard: { alignSelf: 'stretch', borderRadius: 16, padding: Spacing.three, gap: 2, marginBottom: Spacing.three },
   // 가로 ScrollView 는 기본이 flexGrow:1 이라 그대로 두면 채팅 목록과 세로 공간을 나눠 가져 화면이 깨진다
