@@ -6,7 +6,7 @@ import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
-const DURATION = 600;
+const DURATION = 250; // 화면이 준비된 뒤에 덮고 있는 시간이라 짧게 둔다
 
 export function AnimatedSplashOverlay() {
   const [animate, setAnimate] = useState(false);
